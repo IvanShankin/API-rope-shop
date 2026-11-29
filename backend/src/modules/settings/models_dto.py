@@ -21,6 +21,7 @@ class SettingsResponseDTO(ORMDTO):
     contact_instagram: Optional[str] = None
     contact_facebook: Optional[str] = None
     contact_youtube: Optional[str] = None
+    contact_tik_tok: Optional[str] = None
     site_url: Optional[str] = None
     created_at: datetime
     updated_at: datetime
@@ -35,6 +36,7 @@ class SettingsPublicResponseDTO(ORMDTO):
     contact_instagram: Optional[str] = None
     contact_facebook: Optional[str] = None
     contact_youtube: Optional[str] = None
+    contact_tik_tok: Optional[str] = None
     site_url: Optional[str] = None
 
 
@@ -52,6 +54,7 @@ class SettingsUpdateDTO(BaseModel):
     contact_instagram: Optional[str] = None
     contact_facebook: Optional[str] = None
     contact_youtube: Optional[str] = None
+    contact_tik_tok: Optional[str] = None
     site_url: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)

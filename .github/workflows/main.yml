@@ -1,0 +1,180 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test_frontend:
+    name: Frontend checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run frontend check scripts
+        run: |
+          node scripts/check-architecture.cjs
+          node scripts/check-catalog-filters.cjs
+          node scripts/check-frontend-optimization.cjs
+          node scripts/check-seo.cjs
+
+  test_backend:
+    name: Backend tests (Docker)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Validate Docker Compose config
+        run: docker compose -f docker-compose.yaml -f docker-compose.test.yaml config -q
+
+      - name: Build backend test image (with cache)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          target: test
+          load: true
+          tags: rope-shop-backend:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Check Alembic migrations
+        run: >
+          docker compose -f docker-compose.yaml -f docker-compose.test.yaml
+          run --rm backend_rope_shopo
+          alembic upgrade head
+
+      - name: Run pytest
+        run: >
+          docker compose -f docker-compose.yaml -f docker-compose.test.yaml
+          run --rm backend_rope_shopo
+          pytest
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.yaml -f docker-compose.test.yaml logs --tail=100
+
+      - name: Stop test containers
+        if: always()
+        run: docker compose -f docker-compose.yaml -f docker-compose.test.yaml down -v
+
+  build_and_push:
+    name: Build & Push prod image
+    needs: [ test_frontend, test_backend ]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push prod image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          target: prod
+          push: true
+          tags: |
+            ghcr.io/ivanshankin/api_rope_shop-backend:${{ github.sha }}
+            ghcr.io/ivanshankin/api_rope_shop-backend:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to production VPS
+    needs: [ build_and_push ]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Setup SSH agent
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+
+      - name: Add server to known_hosts
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -p "${{ secrets.SSH_PORT }}" -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Deploy on VPS
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+          GHCR_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
+          GHCR_USER: ivanshankin
+          APP_DIR: ${{ secrets.APP_DIR }}
+        run: |
+          ssh -p "${{ secrets.SSH_PORT }}" "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+            "IMAGE_TAG='$IMAGE_TAG' GHCR_TOKEN='$GHCR_TOKEN' GHCR_USER='$GHCR_USER' APP_DIR='$APP_DIR' bash -s" <<'EOF'
+          set -euo pipefail
+
+          cd "$APP_DIR"
+
+          # 1. Обновляем фронтенд, nginx и compose-файлы (не трогая .env и ./media)
+          git fetch origin main
+          git checkout main
+          git pull --ff-only origin main
+
+          # 2. Логинимся в ghcr.io и качаем ровно этот протестированный коммит
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          docker compose -f docker-compose.prod.yaml pull backend_rope_shopo
+
+          # 3. Пересоздаём только бэкенд (внутри старта прогонятся миграции alembic)
+          docker compose -f docker-compose.prod.yaml up -d --no-build backend_rope_shopo
+
+          # 4. Перезапускаем nginx, чтобы подхватил новый IP контейнера и свежую статику
+          docker compose -f docker-compose.prod.yaml restart nginx
+
+          # 5. Проверяем, что nginx и backend реально отвечают после выкладки
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1/health >/dev/null && curl -fsS http://127.0.0.1:8018/settings/public >/dev/null; then
+              echo "Deploy healthcheck passed!"
+              break
+            fi
+            if [ "$i" -eq 20 ]; then
+              echo "Healthcheck failed!"
+              docker compose -f docker-compose.prod.yaml logs --tail=50 backend_rope_shopo
+              exit 1
+            fi
+            sleep 3
+          done
+
+          # 6. Удаляем старые неиспользуемые образы, чтобы не забить диск
+          docker image prune -f
+          EOF

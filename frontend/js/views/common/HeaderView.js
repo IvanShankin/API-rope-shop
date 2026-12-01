@@ -1,4 +1,4 @@
-import { BaseView } from '../BaseView.js?v=20261027.10';
+import { BaseView } from '../BaseView.js';
 
 export class HeaderView extends BaseView {
   constructor() {

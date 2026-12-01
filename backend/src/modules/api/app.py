@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from slowapi.middleware import SlowAPIMiddleware
 from passlib.context import CryptContext
 
 from src.core.config import Config, create_config
@@ -54,6 +55,7 @@ from src.modules.charity_photos.views import router as charity_photos_router
 from src.modules.reviews.views import router as reviews_router
 from src.modules.content_blocks.views import router as content_blocks_router
 from src.modules.contact_requests.views import router as contact_requests_router
+from src.modules.notifications.views import router as notifications_router
 from src.modules.settings.views import router as settings_router
 from src.tools.init_admin import init_admin
 from src.tools.init_configurator_setting import init_configurator_setting
@@ -62,6 +64,7 @@ from src.tools.init_settings import init_settings
 
 
 def _include_middlewares(app: FastAPI, config: Config) -> FastAPI:
+    app.add_middleware(SlowAPIMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.cors.allow_origins,
@@ -104,14 +107,19 @@ def _include_routers(app: FastAPI) -> FastAPI:
     app.include_router(content_blocks_router)
     app.include_router(contact_requests_router)
     app.include_router(settings_router)
+    app.include_router(notifications_router)
     return app
 
 def init_fastapi_app() -> FastAPI:
     config = create_config()
 
+    is_prod = config.env.mode.upper() in ("PROD", "PRODUCTION")
     app = FastAPI(
         title="Rope shop",
         lifespan=lifespan,
+        docs_url=None if is_prod else "/docs",
+        redoc_url=None if is_prod else "/redoc",
+        openapi_url=None if is_prod else "/openapi.json",
     )
 
     # Сохраняем единственный экземпляр конфигурации
@@ -145,7 +153,6 @@ async def lifespan(app: FastAPI):
         config=config,
         cr_context=app.state.cr_context,
     )
-    await init_contact_request(config=config)
     await init_settings(config=config)
 
     yield

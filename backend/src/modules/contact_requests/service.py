@@ -1,5 +1,9 @@
+import asyncio
+import logging
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.config import Config
 from src.modules.base.exception import NoDataForUpdate
 from src.modules.contact_requests.exception import ContactRequestNotFound
 from src.modules.contact_requests.models import ContactRequest
@@ -9,6 +13,9 @@ from src.modules.contact_requests.models_dto import (
     ContactRequestUpdateDTO,
 )
 from src.modules.contact_requests.repository import ContactRequestRepository
+from src.modules.notifications.service import NotificationService
+
+logger = logging.getLogger(__name__)
 
 
 DEFAULT_CONTACT_REQUEST = {
@@ -24,9 +31,13 @@ class ContactRequestService:
         self,
         repo: ContactRequestRepository,
         session: AsyncSession,
+        notification_service: NotificationService,
+        config: Config,
     ):
         self.repo = repo
         self.session = session
+        self.notification_service = notification_service
+        self.config = config
 
     async def create_contact(
         self,
@@ -39,7 +50,21 @@ class ContactRequestService:
         self.repo.add_contact(contact)
         await self.session.commit()
         await self.session.refresh(contact)
-        return ContactRequestResponseDTO.model_validate(contact)
+        response_dto = ContactRequestResponseDTO.model_validate(contact)
+
+        # Асинхронная отправка уведомлений в ТГ и на почту без блокировки ответа клиенту
+        try:
+            settings = await self.notification_service.get_settings()
+            asyncio.create_task(
+                self.notification_service.notify_new_contact_request(
+                    contact=response_dto,
+                    settings=settings,
+                )
+            )
+        except Exception as e:
+            logger.error("Failed to schedule contact request notifications: %s", e, exc_info=True)
+
+        return response_dto
 
     async def get_contact_requests(
         self,
@@ -55,11 +80,10 @@ class ContactRequestService:
     async def get_contact(self) -> ContactRequestResponseDTO:
         """
         Получение контактных данных (доступно всем).
-        Если запись в таблице еще не создана, инициализирует дефолтную запись.
         """
         contact = await self.repo.get_first()
         if not contact:
-            contact = await self._initialize_default_contact()
+            raise ContactRequestNotFound("No contact requests found.")
 
         return ContactRequestResponseDTO.model_validate(contact)
 
@@ -88,7 +112,7 @@ class ContactRequestService:
 
         contact = await self.repo.get_first()
         if not contact:
-            contact = await self._initialize_default_contact()
+            raise ContactRequestNotFound("No contact requests found.")
 
         await self.repo.update_contact(contact.id, update_dict)
         await self.session.commit()

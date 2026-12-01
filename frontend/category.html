@@ -3,28 +3,58 @@
 
 <head>
   <meta charset="utf-8">
-  <script src="/js/api/remote-api.js?v=20261029.1"></script>
+  <script src="/js/api/remote-api.js"></script>
+  <script src="/js/analytics.js" defer></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Все канаты — Rope-Pro-Line</title>
-  <meta name="description"
-    content="Канаты Rope-Pro-Line: модели, диаметры и характеристики. Выберите канат для своей задачи.">
+  <title>Seile: Modelle und Durchmesser | Rope-Pro-Line</title>
+  <meta name="description" content="Vergleichen Sie Seile, Durchmesser und Eigenschaften im Katalog von Rope-Pro-Line und stellen Sie Ihre Anfrage zusammen.">
+  <!-- SEO: немецкая версия по умолчанию; js/seo/public.js обновляет теги под язык и раздел -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rope-Pro-Line">
+  <meta property="og:title" content="Seile: Modelle und Durchmesser | Rope-Pro-Line">
+  <meta property="og:description" content="Vergleichen Sie Seile, Durchmesser und Eigenschaften im Katalog von Rope-Pro-Line und stellen Sie Ihre Anfrage zusammen.">
+  <meta property="og:locale" content="de_DE">
+  <meta property="og:image" content="https://rope.surgecode.ru/img/og/rope-pro-line.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Blaues geflochtenes Seil und Softschäkel von Rope-Pro-Line">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Seile: Modelle und Durchmesser | Rope-Pro-Line">
+  <meta name="twitter:description" content="Vergleichen Sie Seile, Durchmesser und Eigenschaften im Katalog von Rope-Pro-Line und stellen Sie Ihre Anfrage zusammen.">
+  <meta name="twitter:image" content="https://rope.surgecode.ru/img/og/rope-pro-line.jpg">
   <meta name="theme-color" content="#0A1931">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <link rel="icon" type="image/png" href="/img/favicon-64.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/img/favicon-192.png">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet"
     href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&family=Inter+Tight:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=20261027.10">
-  <script type="module" src="/js/app.js?v=20261028.17"></script>
-  <script type="module" src="/js/i18n/public.js?v=20261027.10"></script>
-  <link rel="stylesheet" href="/css/marine-pages.css?v=20261027.10">
-  <link rel="stylesheet" href="/css/catalog-filter.css?v=20261027.10">
-  <link rel="stylesheet" href="/css/custom-selects.css?v=20261027.10">
-  <script type="module" src="/js/ui/custom-selects.js?v=20261027.10"></script>
+  <!-- общие стили сайта разнесены по файлам в css/site/; порядок подключения важен -->
+  <link rel="stylesheet" href="/css/site/01-base.css">
+  <link rel="stylesheet" href="/css/site/02-header.css">
+  <link rel="stylesheet" href="/css/site/03-hero.css">
+  <link rel="stylesheet" href="/css/site/04-about-showcase.css">
+  <link rel="stylesheet" href="/css/site/05-configurator.css">
+  <link rel="stylesheet" href="/css/site/06-service-forms.css">
+  <link rel="stylesheet" href="/css/site/07-charity-gallery-reviews.css">
+  <link rel="stylesheet" href="/css/site/08-catalog.css">
+  <link rel="stylesheet" href="/css/site/09-footer.css">
+  <link rel="stylesheet" href="/css/site/10-responsive.css">
+  <link rel="stylesheet" href="/css/site/11-card-fill.css">
+  <link rel="stylesheet" href="/css/site/12-hero-stage.css">
+  <link rel="stylesheet" href="/css/site/13-accents-remote.css">
+  <link rel="stylesheet" href="/css/site/14-notice-bar.css">
+  <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/js/i18n/public.js"></script>
+  <link rel="stylesheet" href="/css/marine-pages.css">
+  <link rel="stylesheet" href="/css/catalog-filter.css">
+  <link rel="stylesheet" href="/css/custom-selects.css">
+  <script type="module" src="/js/ui/custom-selects.js"></script>
 </head>
 
 <body class="page__body">
@@ -34,7 +64,7 @@
   <header class="header">
     <div class="header__inner">
       <a class="header__logo logo" href="/" aria-label="Rope-Pro-Line — на главную">
-        <img class="logo__image" srcset="/img/logo.mobile.webp 768w, /img/logo.optimized.webp 925w" sizes="(max-width: 767px) 100vw, 100vw" src="/img/logo.optimized.webp" alt="Rope-Pro-Line — Spleiße Atelier" width="925" height="634">
+        <img class="logo__image" srcset="/img/logo.200.webp 200w, /img/logo.400.webp 400w, /img/logo.optimized.webp 925w" sizes="200px" src="/img/logo.optimized.webp" alt="Rope-Pro-Line — Spleiße Atelier" width="925" height="634">
       </a>
 
       <nav class="header__nav nav" aria-label="Основное меню">
@@ -43,7 +73,7 @@
           <li class="nav__item"><a class="nav__link" href="/b2b/">Бизнесу</a></li>
           <li class="nav__item"><a class="nav__link" href="/b2c/">Частным клиентам</a></li>
           <li class="nav__item"><a class="nav__link" href="/#about">О&nbsp;нас</a></li>
-          <li class="nav__item"><a class="nav__link" href="/#charity">Благотворительность</a></li>
+          <li class="nav__item"><a class="nav__link" href="/charity/">Благотворительность</a></li>
         </ul>
       </nav>
 
@@ -51,6 +81,7 @@
         <ul class="header__lang lang" aria-label="Язык сайта">
           <li class="lang__item"><a class="lang__link" href="#" hreflang="en" lang="en" data-lang="en">EN</a></li>
           <li class="lang__item"><a class="lang__link" href="#" hreflang="de" lang="de" data-lang="de">DE</a></li>
+          <li class="lang__item"><a class="lang__link" href="#" hreflang="cs" lang="cs" data-lang="cs">CS</a></li>
         </ul>
         <a class="header__phone" href="tel:+79000000000">+7 900 000-00-00</a>
         <a class="header__button button button--ghost button--small" href="#">Оставить заявку</a>
@@ -69,12 +100,13 @@
         <li class="mobile-menu__item"><a class="mobile-menu__link" href="/b2b/">Бизнесу</a></li>
         <li class="mobile-menu__item"><a class="mobile-menu__link" href="/b2c/">Частным клиентам</a></li>
         <li class="mobile-menu__item"><a class="mobile-menu__link" href="/#about">О&nbsp;нас</a></li>
-        <li class="mobile-menu__item"><a class="mobile-menu__link" href="/#charity">Благотворительность</a></li>
+        <li class="mobile-menu__item"><a class="mobile-menu__link" href="/charity/">Благотворительность</a></li>
       </ul>
       <div class="mobile-menu__footer">
         <ul class="mobile-menu__lang lang lang--large" aria-label="Язык сайта">
           <li class="lang__item"><a class="lang__link" href="#" hreflang="en" lang="en" data-lang="en">EN</a></li>
           <li class="lang__item"><a class="lang__link" href="#" hreflang="de" lang="de" data-lang="de">DE</a></li>
+          <li class="lang__item"><a class="lang__link" href="#" hreflang="cs" lang="cs" data-lang="cs">CS</a></li>
         </ul>
         <a class="mobile-menu__phone" href="tel:+79000000000">+7 900 000-00-00</a>
         <a class="mobile-menu__button button button--primary" href="#">Оставить заявку</a>
@@ -101,7 +133,43 @@
     </section>
 
     <!-- товары раздела: карточки-паспорта -->
-    <section class="products products--filtered" data-catalog="products" aria-label="Товары раздела"><noscript>JavaScript is required to load the catalog.</noscript></section>
+    <section class="products products--filtered" data-catalog="products" aria-label="Товары раздела"><noscript>JavaScript is required to load the catalog.</noscript>
+      <div class="products__items" data-catalog-skeleton aria-hidden="true">
+        <article class="product product--skeleton" aria-hidden="true">
+          <div class="product__gallery">
+            <div class="product__media"><span class="skeleton skeleton--fill"></span></div>
+          </div>
+          <div class="product__info">
+            <span class="skeleton skeleton--heading"></span>
+            <span class="skeleton skeleton--text"></span>
+            <span class="skeleton skeleton--text skeleton--text-short"></span>
+            <div class="skeleton-table"><span class="skeleton skeleton--cell skeleton--cell-head"></span><span class="skeleton skeleton--cell skeleton--cell-head"></span><span class="skeleton skeleton--cell skeleton--cell-head"></span><span class="skeleton skeleton--cell skeleton--cell-head"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span></div>
+          </div>
+        </article>
+        <article class="product product--skeleton" aria-hidden="true">
+          <div class="product__gallery">
+            <div class="product__media"><span class="skeleton skeleton--fill"></span></div>
+          </div>
+          <div class="product__info">
+            <span class="skeleton skeleton--heading"></span>
+            <span class="skeleton skeleton--text"></span>
+            <span class="skeleton skeleton--text skeleton--text-short"></span>
+            <div class="skeleton-table"><span class="skeleton skeleton--cell skeleton--cell-head"></span><span class="skeleton skeleton--cell skeleton--cell-head"></span><span class="skeleton skeleton--cell skeleton--cell-head"></span><span class="skeleton skeleton--cell skeleton--cell-head"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span></div>
+          </div>
+        </article>
+        <article class="product product--skeleton" aria-hidden="true">
+          <div class="product__gallery">
+            <div class="product__media"><span class="skeleton skeleton--fill"></span></div>
+          </div>
+          <div class="product__info">
+            <span class="skeleton skeleton--heading"></span>
+            <span class="skeleton skeleton--text"></span>
+            <span class="skeleton skeleton--text skeleton--text-short"></span>
+            <div class="skeleton-table"><span class="skeleton skeleton--cell skeleton--cell-head"></span><span class="skeleton skeleton--cell skeleton--cell-head"></span><span class="skeleton skeleton--cell skeleton--cell-head"></span><span class="skeleton skeleton--cell skeleton--cell-head"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span><span class="skeleton skeleton--cell"></span></div>
+          </div>
+        </article>
+      </div>
+    </section>
     </div>
   </main>
 
@@ -111,7 +179,7 @@
       <div class="footer__top">
         <div class="footer__brand">
           <a class="footer__logo" href="/" aria-label="Rope-Pro-Line — на главную">
-            <img class="footer__logo-image" srcset="/img/logo.mobile.webp 768w, /img/logo.optimized.webp 925w" sizes="(max-width: 767px) 100vw, 100vw" src="/img/logo.optimized.webp" alt="Rope-Pro-Line — Spleiße Atelier" width="925"
+            <img class="footer__logo-image" srcset="/img/logo.200.webp 200w, /img/logo.400.webp 400w, /img/logo.optimized.webp 925w" sizes="200px" src="/img/logo.optimized.webp" alt="Rope-Pro-Line — Spleiße Atelier" width="925"
               height="634" loading="lazy">
           </a>
           <p class="footer__slogan">Больше, чем просто канаты</p>
@@ -125,7 +193,7 @@
             <li class="footer__item"><a class="footer__link" href="/b2b/">Бизнесу</a></li>
             <li class="footer__item"><a class="footer__link" href="/b2c/">Частным клиентам</a></li>
             <li class="footer__item"><a class="footer__link" href="/#about">О&nbsp;нас</a></li>
-            <li class="footer__item"><a class="footer__link" href="/#charity">Благотворительность</a></li>
+            <li class="footer__item"><a class="footer__link" href="/charity/">Благотворительность</a></li>
           </ul>
         </nav>
 
@@ -166,6 +234,13 @@
                 </svg>
               </a>
             </li>
+            <li class="footer__social-item" hidden>
+              <a class="footer__social button button--ghost" aria-label="TikTok" data-site-social="tik_tok">
+                <svg class="footer__social-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M14 3h3a5 5 0 0 0 5 5v3a8 8 0 0 1-5-1.7V16a6.5 6.5 0 1 1-7-6.5v3a3.5 3.5 0 1 0 4 3.5z" />
+                </svg>
+              </a>
+            </li>
           </ul>
         </div>
       </div>
@@ -178,11 +253,16 @@
           <li class="footer__legal-item"><a class="footer__legal-link" href="/legal/?document=withdrawal">Widerrufsbelehrung</a></li>
           <li class="footer__legal-item"><a class="footer__legal-link" href="/legal/?document=shipping">Versand &amp; Zahlung</a></li>
         </ul>
+        <div class="footer__studio">
+          <img class="footer__studio-logo" srcset="/img/studio/surgecode-logo.mobile.webp 89w, /img/studio/surgecode-logo.optimized.webp 148w" sizes="26px" src="/img/studio/surgecode-logo.optimized.webp" alt="SurgeCode" width="148" height="160" loading="lazy" decoding="async">
+          <span class="footer__studio-name">Surge<span class="footer__studio-accent">Code</span></span>
+        </div>
         <div class="footer__meta">
           <p class="footer__copy">© 2026 Rope-Pro-Line</p>
           <ul class="footer__lang lang" aria-label="Язык сайта">
             <li class="lang__item"><a class="lang__link" href="#" hreflang="en" lang="en" data-lang="en">EN</a></li>
             <li class="lang__item"><a class="lang__link" href="#" hreflang="de" lang="de" data-lang="de">DE</a></li>
+            <li class="lang__item"><a class="lang__link" href="#" hreflang="cs" lang="cs" data-lang="cs">CS</a></li>
           </ul>
         </div>
       </div>

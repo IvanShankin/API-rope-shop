@@ -1,7 +1,7 @@
-import {reviewsApi as api} from '../../api/reviewsApi.js?v=20261027.10';
-import {apiLocale} from '../../i18n/locale.js?v=20261027.10';
-import {translate as t} from '../../i18n/translate.js?v=20261027.10';
-import {escapeHtml as esc} from '../../utils/text.js?v=20261027.10';
+import {reviewsApi as api} from '../../api/reviewsApi.js';
+import {apiLocale} from '../../i18n/locale.js';
+import {translate as t} from '../../i18n/translate.js';
+import {escapeHtml as esc} from '../../utils/text.js';
 export function reviewMarkup(items){
   return items.filter(r=>(r.status===undefined||r.status==='confirmed')&&r.is_published!==false).sort((a,b)=>a.index-b.index||a.id-b.id).map(r=>`<article class="review-card" data-no-translate>
     ${r.rating?`<p class="review-card__rating" aria-label="${r.rating} / 5">${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)} <span>${r.rating} / 5</span></p>`:''}
@@ -11,21 +11,32 @@ export function initReviews(){
   const root=document.querySelector('#reviews');if(!root)return;
   const list=root.querySelector('.reviews__list');list.replaceChildren();
   const status=document.createElement('p');status.setAttribute('role','status');list.before(status);
-  let loading=false;
-  async function load(){
-    if(loading)return;loading=true;list.setAttribute('aria-busy','true');
+  // По 6 отзывов: сначала первая страница, остальные — кнопкой «Показать ещё».
+  const PAGE=6;let loaded=0;let total=0;let loading=false;
+  const more=document.createElement('div');more.className='reviews__more';more.hidden=true;
+  more.innerHTML=`<button class="button button--ghost" type="button" aria-controls="reviews-list">${esc(t('Показать ещё'))} <span aria-hidden="true">↓</span></button>`;
+  list.id||='reviews-list';list.after(more);
+  const moreButton=more.querySelector('button');
+  async function load(append=false){
+    if(loading)return;loading=true;list.setAttribute('aria-busy','true');moreButton.disabled=true;
     try{
-      const result=await api.list(apiLocale());
-      list.innerHTML=reviewMarkup(result.items);
+      const result=await api.list(apiLocale(),false,{skip:append?loaded:0,limit:PAGE});
+      const items=Array.isArray(result?.items)?result.items:[];
+      if(append)list.insertAdjacentHTML('beforeend',reviewMarkup(items));else list.innerHTML=reviewMarkup(items);
+      loaded=(append?loaded:0)+items.length;
+      total=Number.isInteger(result?.total)?result.total:loaded;
       list.hidden=!list.children.length;
+      more.hidden=!(items.length===PAGE&&loaded<total);
       status.textContent='';
+      if(append)list.children[loaded-items.length]?.setAttribute('tabindex','-1'),list.children[loaded-items.length]?.focus({preventScroll:true});
     }
     catch{
-      list.hidden=true;
-      status.textContent='';
+      if(!append){list.hidden=true;more.hidden=true;}
+      status.textContent=append?t('Не удалось загрузить отзывы.'):'';
     }
-    finally{loading=false;list.setAttribute('aria-busy','false');}
+    finally{loading=false;list.setAttribute('aria-busy','false');moreButton.disabled=false;}
   }
+  moreButton.addEventListener('click',()=>load(true));
   const box=document.createElement('section');box.className='review-form';box.setAttribute('aria-labelledby','review-form-title');
   box.innerHTML=`<h3 id="review-form-title" class="review-form__title">${esc(t('Оставить отзыв'))}</h3><form>
     <label>${esc(t('Ваше имя'))}<input name="author_name" autocomplete="name" maxlength="255" required></label>
@@ -33,7 +44,7 @@ export function initReviews(){
     <label>${esc(t('Текст отзыва'))}<textarea name="text" rows="5" required></textarea></label>
     <label class="review-form__consent"><input type="checkbox" name="consent" required> <span>${esc(t('Согласен на публикацию имени и отзыва и обработку данных.'))} <a href="/legal/?document=privacy">Datenschutz</a></span></label>
     <button class="button button--primary" type="submit">${esc(t('Отправить отзыв'))}</button><p role="status" data-review-status></p></form>`;
-  list.after(box);const form=box.querySelector('form');const message=form.querySelector('[data-review-status]');let sending=false;let sent=false;
+  more.after(box);const form=box.querySelector('form');const message=form.querySelector('[data-review-status]');let sending=false;let sent=false;
   form.addEventListener('submit',async event=>{
     event.preventDefault();if(sending||sent||!form.reportValidity())return;
     const values=new FormData(form);const data={author_name:values.get('author_name').trim(),text:values.get('text').trim(),rating:Number(values.get('rating')),locale:apiLocale()};

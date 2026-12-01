@@ -64,6 +64,24 @@ def _create_mock_settings_service(settings: SettingsResponseDTO) -> MagicMock:
     return service
 
 
+from src.modules.senders.email_service import EmailSenderService
+from src.modules.senders.telegram_service import TelegramSenderService
+
+
+def _create_notification_service(
+    config: Config,
+    settings_service,
+    email_sender: EmailSenderService | None = None,
+    telegram_sender: TelegramSenderService | None = None,
+) -> NotificationService:
+    return NotificationService(
+        config=config,
+        settings_service=settings_service,
+        email_sender=email_sender or EmailSenderService(config=config),
+        telegram_sender=telegram_sender or TelegramSenderService(config=config),
+    )
+
+
 @pytest.mark.asyncio
 async def test_notify_new_quote_request_german_email_and_telegram():
     config = Config()
@@ -95,7 +113,7 @@ async def test_notify_new_quote_request_german_email_and_telegram():
 
     quote = _create_sample_quote_dto(locale="ger")
     mock_settings_service = _create_mock_settings_service(settings)
-    service = NotificationService(config=config, settings_service=mock_settings_service)
+    service = _create_notification_service(config=config, settings_service=mock_settings_service)
 
     with patch("aiosmtplib.send", new_callable=AsyncMock) as mock_send, \
          patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
@@ -145,7 +163,7 @@ async def test_notify_new_quote_request_english_and_russian_email():
     )
 
     mock_settings_service = _create_mock_settings_service(settings)
-    service = NotificationService(config=config, settings_service=mock_settings_service)
+    service = _create_notification_service(config=config, settings_service=mock_settings_service)
 
     # 1. English
     quote_en = _create_sample_quote_dto(locale="en")
@@ -167,6 +185,26 @@ async def test_notify_new_quote_request_english_and_russian_email():
         assert "Здравствуйте, Иван Иванов!" in msg_ru.get_content()
         assert "Благодарим вас за обращение" in msg_ru.get_content()
 
+    # 3. Czech
+    quote_cs = _create_sample_quote_dto(locale="cs")
+    quote_cs.name = "Jan Novak"
+    with patch("aiosmtplib.send", new_callable=AsyncMock) as mock_send:
+        await service.send_customer_email(quote=quote_cs, settings=settings)
+        msg_cs = mock_send.call_args[0][0]
+        assert "Potvrzení poptávky" in msg_cs["Subject"]
+        assert "Dobrý den, Jan Novak!" in msg_cs.get_content()
+        assert "Děkujeme za vaši poptávku" in msg_cs.get_content()
+
+    # 4. French
+    quote_fr = _create_sample_quote_dto(locale="fr")
+    quote_fr.name = "Jean Dupont"
+    with patch("aiosmtplib.send", new_callable=AsyncMock) as mock_send:
+        await service.send_customer_email(quote=quote_fr, settings=settings)
+        msg_fr = mock_send.call_args[0][0]
+        assert "Confirmation de votre demande" in msg_fr["Subject"]
+        assert "Bonjour Jean Dupont !" in msg_fr.get_content()
+        assert "Merci pour votre demande" in msg_fr.get_content()
+
 
 @pytest.mark.asyncio
 async def test_telegram_error_handling_chat_not_found():
@@ -180,7 +218,7 @@ async def test_telegram_error_handling_chat_not_found():
         updated_at=datetime.now(),
     )
     quote = _create_sample_quote_dto()
-    service = NotificationService(config=config, settings_service=MagicMock())
+    service = _create_notification_service(config=config, settings_service=MagicMock())
 
     # Мокаем 400 Bad Request: chat not found
     mock_resp = MagicMock()
@@ -211,7 +249,7 @@ async def test_telegram_error_handling_unauthorized():
         updated_at=datetime.now(),
     )
     quote = _create_sample_quote_dto()
-    service = NotificationService(config=config, settings_service=MagicMock())
+    service = _create_notification_service(config=config, settings_service=MagicMock())
 
     mock_resp = MagicMock()
     mock_resp.status_code = 401
@@ -237,7 +275,7 @@ async def test_telegram_error_handling_timeout():
         updated_at=datetime.now(),
     )
     quote = _create_sample_quote_dto()
-    service = NotificationService(config=config, settings_service=MagicMock())
+    service = _create_notification_service(config=config, settings_service=MagicMock())
 
     with patch("httpx.AsyncClient.post", side_effect=httpx.TimeoutException("Read timed out")):
         success, err = await service.send_manager_telegram(quote=quote, settings=settings)
@@ -270,7 +308,7 @@ async def test_notifications_disabled_in_settings_skips_sending():
 
     quote = _create_sample_quote_dto()
     mock_settings_service = _create_mock_settings_service(settings)
-    service = NotificationService(config=config, settings_service=mock_settings_service)
+    service = _create_notification_service(config=config, settings_service=mock_settings_service)
 
     with patch("aiosmtplib.send", new_callable=AsyncMock) as mock_send, \
          patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
@@ -282,7 +320,7 @@ async def test_notifications_disabled_in_settings_skips_sending():
 
 
 @pytest.mark.asyncio
-async def test_notify_new_quote_request_with_session_factory():
+async def test_notify_new_quote_request_with_explicit_settings():
     config = Config()
     quote = _create_sample_quote_dto()
 
@@ -296,23 +334,364 @@ async def test_notify_new_quote_request_with_session_factory():
         updated_at=datetime.now(),
     )
 
-    mock_session = AsyncMock()
-    mock_factory = MagicMock()
-    mock_factory.return_value.__aenter__.return_value = mock_session
-    mock_factory.return_value.__aexit__.return_value = None
+    mock_settings_service = _create_mock_settings_service(settings)
+    service = _create_notification_service(config=config, settings_service=mock_settings_service)
 
-    service = NotificationService(config=config, session_factory=mock_factory)
-
-    with patch("src.modules.notifications.service.SettingsService.get_settings", new_callable=AsyncMock) as mock_get_settings, \
-         patch("aiosmtplib.send", new_callable=AsyncMock) as mock_send, \
+    with patch("aiosmtplib.send", new_callable=AsyncMock) as mock_send, \
          patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
 
-        mock_get_settings.return_value = settings
+        # Передаём settings явно
+        await service.notify_new_quote_request(quote=quote, settings=settings)
 
-        await service.notify_new_quote_request(quote=quote)
-
-        assert mock_factory.call_count == 1
-        assert mock_get_settings.call_count == 1
+        # get_settings не должен вызываться повторно, так как настройки переданы явно
+        assert mock_settings_service.get_settings.call_count == 0
         assert mock_send.call_count == 0
         assert mock_post.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_notification_service_validation_helpers():
+    """Тест вынесенных методов проверки возможности и необходимости отправки уведомлений."""
+    config = Config()
+    config.email = EmailConfig(
+        smtp_host="smtp.test.com",
+        smtp_port=587,
+        smtp_user="test@test.com",
+        smtp_password="test_password",
+        from_email="noreply@ropeshop.com",
+    )
+    config.telegram = TelegramConfig(
+        bot_token="123456:ABC-DEF",
+    )
+
+    settings = SettingsResponseDTO(
+        id=1,
+        telegram_chat_id="-100987654321",
+        telegram_notifications_enabled=True,
+        email_notifications_enabled=True,
+        manager_notification_email="manager@ropeshop.com",
+        manager_email_notifications_enabled=True,
+        company_name="Alpine Rope Shop",
+        created_at=datetime.now(),
+        updated_at=datetime.now(),
+    )
+
+    service = _create_notification_service(config=config, settings_service=MagicMock())
+
+    # 1. Customer email validation
+    assert service.can_send_customer_email(settings, "client@example.com") is True
+    assert service.can_send_customer_email(settings, "") is False
+    disabled_email_settings = settings.model_copy(update={"email_notifications_enabled": False})
+    assert service.can_send_customer_email(disabled_email_settings, "client@example.com") is False
+
+    # 2. Manager email validation
+    assert service.can_send_manager_email(settings, "manager@ropeshop.com") is True
+    assert service.can_send_manager_email(settings, "") is False
+    disabled_manager_settings = settings.model_copy(update={
+        "manager_email_notifications_enabled": False,
+        "email_notifications_enabled": False,
+    })
+    assert service.can_send_manager_email(disabled_manager_settings, "manager@ropeshop.com") is False
+
+    # 3. Telegram validation
+    can_tg, err = service.can_send_telegram(settings)
+    assert can_tg is True
+    assert err is None
+
+    no_chat_settings = settings.model_copy(update={"telegram_chat_id": None})
+    can_tg, err = service.can_send_telegram(no_chat_settings)
+    assert can_tg is False
+    assert "telegram_chat_id" in err
+
+    disabled_tg_settings = settings.model_copy(update={"telegram_notifications_enabled": False})
+    can_tg, err = service.can_send_telegram(disabled_tg_settings)
+    assert can_tg is False
+
+
+@pytest.mark.asyncio
+async def test_notify_new_contact_request_telegram_and_email():
+    from src.modules.contact_requests.models_dto import ContactRequestResponseDTO
+
+    config = Config()
+    config.email = EmailConfig(
+        smtp_host="smtp.test.com",
+        smtp_port=587,
+        smtp_user="test@test.com",
+        smtp_password="test_password",
+        from_email="noreply@ropeshop.com",
+    )
+    config.telegram = TelegramConfig(
+        bot_token="123456:ABC-DEF",
+    )
+
+    settings = SettingsResponseDTO(
+        id=1,
+        telegram_chat_id="-100987654321",
+        telegram_notifications_enabled=True,
+        email_notifications_enabled=True,
+        manager_notification_email="manager@ropeshop.com",
+        manager_email_notifications_enabled=True,
+        company_name="Alpine Rope Shop",
+        contact_email="support@ropeshop.com",
+        contact_phone="+49 111 222",
+        site_url="https://ropeshop.com",
+        created_at=datetime.now(),
+        updated_at=datetime.now(),
+    )
+
+    contact = ContactRequestResponseDTO(
+        id=42,
+        name="Alex Smith",
+        email="alex@example.com",
+        phone="+1 555 9876",
+        message="Need custom ropes for racing catamaran.",
+        created_at=datetime.now(),
+    )
+
+    mock_settings_service = _create_mock_settings_service(settings)
+    service = _create_notification_service(config=config, settings_service=mock_settings_service)
+
+    with patch("aiosmtplib.send", new_callable=AsyncMock) as mock_send, \
+         patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+
+        mock_post.return_value = httpx.Response(200, json={"ok": True})
+
+        await service.notify_new_contact_request(contact=contact, settings=settings)
+
+        # 1. Telegram push
+        assert mock_post.call_count == 1
+        tg_call_args = mock_post.call_args[1]
+        assert tg_call_args["json"]["chat_id"] == "-100987654321"
+        assert "Alex Smith" in tg_call_args["json"]["text"]
+        assert "#42" in tg_call_args["json"]["text"]
+        assert "Need custom ropes" in tg_call_args["json"]["text"]
+
+        # 2. Email: manager notification + customer confirmation
+        assert mock_send.call_count == 2
+        sent_messages = [call[0][0] for call in mock_send.call_args_list]
+        recipients = [msg["To"] for msg in sent_messages]
+        assert "manager@ropeshop.com" in recipients
+        assert "alex@example.com" in recipients
+
+
+@pytest.mark.asyncio
+async def test_notify_new_contact_request_disabled_skips_sending():
+    from src.modules.contact_requests.models_dto import ContactRequestResponseDTO
+
+    config = Config()
+    config.email = EmailConfig(
+        smtp_host="smtp.test.com",
+        smtp_port=587,
+        smtp_user="test@test.com",
+        smtp_password="test_password",
+        from_email="noreply@ropeshop.com",
+    )
+    config.telegram = TelegramConfig(
+        bot_token="123456:ABC-DEF",
+    )
+
+    settings = SettingsResponseDTO(
+        id=1,
+        telegram_chat_id="-100987654321",
+        telegram_notifications_enabled=False,
+        email_notifications_enabled=False,
+        manager_notification_email="manager@ropeshop.com",
+        manager_email_notifications_enabled=False,
+        company_name="Alpine Rope Shop",
+        created_at=datetime.now(),
+        updated_at=datetime.now(),
+    )
+
+    contact = ContactRequestResponseDTO(
+        id=99,
+        name="Disabled User",
+        email="disabled@example.com",
+        phone=None,
+        message="Hello",
+        created_at=datetime.now(),
+    )
+
+    mock_settings_service = _create_mock_settings_service(settings)
+    service = _create_notification_service(config=config, settings_service=mock_settings_service)
+
+    with patch("aiosmtplib.send", new_callable=AsyncMock) as mock_send, \
+         patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+
+        await service.notify_new_contact_request(contact=contact, settings=settings)
+
+        assert mock_send.call_count == 0
+        assert mock_post.call_count == 0
+
+@pytest.mark.asyncio
+async def test_send_test_telegram_success():
+    config = Config()
+    config.telegram = TelegramConfig(bot_token="123456:ABC-DEF")
+
+    settings = SettingsResponseDTO(
+        id=1,
+        telegram_chat_id="-100987654321",
+        telegram_notifications_enabled=True,
+        company_name="Alpine Rope Shop",
+        created_at=datetime.now(),
+        updated_at=datetime.now(),
+    )
+
+    mock_settings_service = _create_mock_settings_service(settings)
+    service = _create_notification_service(config=config, settings_service=mock_settings_service)
+
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+        mock_post.return_value = httpx.Response(200, json={"ok": True})
+
+        result = await service.send_test_telegram()
+
+        assert result.success is True
+        assert result.target == "-100987654321"
+        assert "успешно" in result.message.lower()
+        assert mock_post.call_count == 1
+        assert "Alpine Rope Shop" in mock_post.call_args[1]["json"]["text"]
+
+
+@pytest.mark.asyncio
+async def test_send_test_telegram_missing_chat_id():
+    config = Config()
+    config.telegram = TelegramConfig(bot_token="123456:ABC-DEF")
+
+    settings = SettingsResponseDTO(
+        id=1,
+        telegram_chat_id=None,
+        telegram_notifications_enabled=True,
+        created_at=datetime.now(),
+        updated_at=datetime.now(),
+    )
+
+    mock_settings_service = _create_mock_settings_service(settings)
+    service = _create_notification_service(config=config, settings_service=mock_settings_service)
+
+    result = await service.send_test_telegram()
+
+    assert result.success is False
+    assert "не указан 'telegram_chat_id'" in result.message
+
+
+@pytest.mark.asyncio
+async def test_send_test_telegram_sender_error():
+    config = Config()
+    config.telegram = TelegramConfig(bot_token="123456:ABC-DEF")
+
+    settings = SettingsResponseDTO(
+        id=1,
+        telegram_chat_id="-100987654321",
+        telegram_notifications_enabled=True,
+        created_at=datetime.now(),
+        updated_at=datetime.now(),
+    )
+
+    mock_settings_service = _create_mock_settings_service(settings)
+    service = _create_notification_service(config=config, settings_service=mock_settings_service)
+
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+        mock_post.return_value = httpx.Response(
+            400,
+            json={"error_code": 400, "description": "Bad Request: chat not found"},
+        )
+
+        result = await service.send_test_telegram()
+
+        assert result.success is False
+        assert "ошибка отправки в telegram" in result.message.lower()
+
+
+@pytest.mark.asyncio
+async def test_send_test_email_success():
+    config = Config()
+    config.email = EmailConfig(
+        smtp_host="smtp.test.com",
+        smtp_port=587,
+        smtp_user="test@test.com",
+        smtp_password="test_password",
+        from_email="noreply@ropeshop.com",
+    )
+
+    settings = SettingsResponseDTO(
+        id=1,
+        manager_notification_email="manager@ropeshop.com",
+        email_notifications_enabled=True,
+        company_name="Alpine Rope Shop",
+        created_at=datetime.now(),
+        updated_at=datetime.now(),
+    )
+
+    mock_settings_service = _create_mock_settings_service(settings)
+    service = _create_notification_service(config=config, settings_service=mock_settings_service)
+
+    with patch("aiosmtplib.send", new_callable=AsyncMock) as mock_send:
+        result = await service.send_test_email()
+
+        assert result.success is True
+        assert result.target == "manager@ropeshop.com"
+        assert "успешно" in result.message.lower()
+        assert mock_send.call_count == 1
+        sent_msg = mock_send.call_args[0][0]
+        assert sent_msg["To"] == "manager@ropeshop.com"
+        assert "Тестовое уведомление" in sent_msg["Subject"]
+
+
+@pytest.mark.asyncio
+async def test_send_test_email_missing_target():
+    config = Config()
+    config.email = EmailConfig(
+        smtp_host="smtp.test.com",
+        smtp_port=587,
+        smtp_user="test@test.com",
+        smtp_password="test_password",
+        from_email="noreply@ropeshop.com",
+    )
+    if hasattr(config, "admin"):
+        config.admin.email = None
+
+    settings = SettingsResponseDTO(
+        id=1,
+        manager_notification_email=None,
+        contact_email=None,
+        created_at=datetime.now(),
+        updated_at=datetime.now(),
+    )
+
+    mock_settings_service = _create_mock_settings_service(settings)
+    service = _create_notification_service(config=config, settings_service=mock_settings_service)
+
+    result = await service.send_test_email()
+
+    assert result.success is False
+    assert "не указан email для уведомлений" in result.message
+
+
+@pytest.mark.asyncio
+async def test_send_test_email_sender_error():
+    import aiosmtplib
+
+    config = Config()
+    config.email = EmailConfig(
+        smtp_host="smtp.test.com",
+        smtp_port=587,
+        smtp_user="test@test.com",
+        smtp_password="test_password",
+        from_email="noreply@ropeshop.com",
+    )
+
+    settings = SettingsResponseDTO(
+        id=1,
+        manager_notification_email="manager@ropeshop.com",
+        created_at=datetime.now(),
+        updated_at=datetime.now(),
+    )
+
+    mock_settings_service = _create_mock_settings_service(settings)
+    service = _create_notification_service(config=config, settings_service=mock_settings_service)
+
+    with patch("aiosmtplib.send", side_effect=aiosmtplib.SMTPConnectError("Connection refused")):
+        result = await service.send_test_email()
+
+        assert result.success is False
+        assert "ошибка отправки email" in result.message.lower()
 

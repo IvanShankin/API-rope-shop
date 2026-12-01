@@ -1,0 +1,40 @@
+services:
+  backend_rope_shopo:
+    image: rope-shop-backend:test
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: test
+    env_file: !override []
+    ports: !override []
+    volumes: !override []
+    restart: "no"
+    environment:
+      MODE: TEST
+      SECRET_KEY: test-secret-key-not-for-prod
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: rope_shop_test
+      DB_NAME: rope_shop_test
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+  postgres:
+    env_file: !override []
+    ports: !override []
+    volumes: !override []
+    tmpfs:
+      - /var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: rope_shop_test
+      POSTGRES_DB: rope_shop_test
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rope_shop_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    ports: !override []

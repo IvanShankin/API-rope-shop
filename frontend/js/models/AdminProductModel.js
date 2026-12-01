@@ -1,9 +1,10 @@
 // Pure DTO validation; independent of DOM and HTTP transport.
 export class AdminProductModel {
   static catalogProduct(values) {
-    const settings = this.product(values);
-    delete settings.working_stretch_percent;
-    const translations = ['rus','eng','ger'].filter(locale=>String(values[`name_${locale}`]||'').trim()).map(locale=>({
+    const finished = values.product_type === 'finished_product';
+    const settings = finished ? null : this.product(values);
+    if (settings) delete settings.working_stretch_percent;
+    const translations = ['rus','eng','ger','ces','fra'].filter(locale=>String(values[`name_${locale}`]||'').trim()).map(locale=>({
       locale, name: values[`name_${locale}`].trim(), subtitle: String(values[`subtitle_${locale}`]||'').trim()||null,
       description: String(values[`description_${locale}`]||'').trim()||null,
     }));
@@ -11,11 +12,17 @@ export class AdminProductModel {
     const slug = String(values.slug||'').trim();
     if(!slug || slug.length>150) throw new Error('Укажите адрес товара длиной до 150 символов.');
     return { category_id:this.number(values,'category_id',{required:true,min:1,integer:true}), slug,
-      product_type:'rope',price_unit:'meter',has_configurator:Boolean(values.has_configurator),
+      product_type:finished ? 'finished_product' : 'rope', price_unit:finished ? values.price_unit : 'meter', has_configurator:!finished && Boolean(values.has_configurator),
       construction_type:String(values.construction_type||'').trim()||null,
       index:this.index(values), is_active:Boolean(values.is_active),translations,settings };
   }
   static catalogVariant(values) {
+    if (values.product_type === 'finished_product') {
+      const name = String(values.variant_name || '').trim();
+      if (!name) throw new Error('Укажите название варианта изделия.');
+      return { variant_name: name, price: this.number(values, 'price', { required: true }),
+        sku: String(values.sku || '').trim() || null, is_active: Boolean(values.is_active) };
+    }
     const old = this.variant(values);
     const variant_name = String(values.variant_name || (old.diameter_mm ? `${old.diameter_mm} мм` : '')).trim();
     if(!variant_name) throw new Error('Укажите название диаметра.');

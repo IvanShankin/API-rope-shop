@@ -3,7 +3,8 @@
 
 <head>
   <meta charset="utf-8">
-  <script src="/js/api/remote-api.js?v=20261029.1"></script>
+  <script src="/js/api/remote-api.js"></script>
+  <script src="/js/analytics.js" defer></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rope-Pro-Line — канаты и профессиональное сращивание</title>
   <meta name="description"
@@ -18,13 +19,27 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet"
     href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&family=Inter+Tight:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=20261027.10">
-  <script src="/js/specialist-rope.js?v=20261027.10" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js" defer></script>
-  <script src="/js/main.js?v=20261028.17" defer></script>
-  <script type="module" src="/js/i18n/public.js?v=20261027.10"></script>
-  <link rel="stylesheet" href="/css/custom-selects.css?v=20261027.10">
-  <script type="module" src="/js/ui/custom-selects.js?v=20261027.10"></script>
+  <!-- общие стили сайта разнесены по файлам в css/site/; порядок подключения важен -->
+  <link rel="stylesheet" href="/css/site/01-base.css">
+  <link rel="stylesheet" href="/css/site/02-header.css">
+  <link rel="stylesheet" href="/css/site/03-hero.css">
+  <link rel="stylesheet" href="/css/site/04-about-showcase.css">
+  <link rel="stylesheet" href="/css/site/05-configurator.css">
+  <link rel="stylesheet" href="/css/site/06-service-forms.css">
+  <link rel="stylesheet" href="/css/site/07-charity-gallery-reviews.css">
+  <link rel="stylesheet" href="/css/site/08-catalog.css">
+  <link rel="stylesheet" href="/css/site/09-footer.css">
+  <link rel="stylesheet" href="/css/site/10-responsive.css">
+  <link rel="stylesheet" href="/css/site/11-card-fill.css">
+  <link rel="stylesheet" href="/css/site/12-hero-stage.css">
+  <link rel="stylesheet" href="/css/site/13-accents-remote.css">
+  <link rel="stylesheet" href="/css/site/14-notice-bar.css">
+  <script src="/js/sail-pass.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/swiper@11.1.14/swiper-bundle.min.js" defer></script>
+  <script src="/js/main.js" defer></script>
+  <script type="module" src="/js/i18n/public.js"></script>
+  <link rel="stylesheet" href="/css/custom-selects.css">
+  <script type="module" src="/js/ui/custom-selects.js"></script>
 </head>
 
 <body class="page__body">
@@ -43,7 +58,7 @@
           <li class="nav__item"><a class="nav__link" href="/b2b/">Бизнесу</a></li>
           <li class="nav__item"><a class="nav__link" href="/b2c/">Частным клиентам</a></li>
           <li class="nav__item"><a class="nav__link" href="#about">О&nbsp;нас</a></li>
-          <li class="nav__item"><a class="nav__link" href="#charity">Благотворительность</a></li>
+          <li class="nav__item"><a class="nav__link" href="/charity/">Благотворительность</a></li>
         </ul>
       </nav>
 
@@ -51,6 +66,7 @@
         <ul class="header__lang lang" aria-label="Язык сайта">
           <li class="lang__item"><a class="lang__link" href="#" hreflang="en" lang="en" data-lang="en">EN</a></li>
           <li class="lang__item"><a class="lang__link" href="#" hreflang="de" lang="de" data-lang="de">DE</a></li>
+          <li class="lang__item"><a class="lang__link" href="#" hreflang="cs" lang="cs" data-lang="cs">CS</a></li>
         </ul>
         <a class="header__phone" href="tel:+79000000000">+7 900 000-00-00</a>
         <a class="header__button button button--ghost button--small" href="#">Оставить заявку</a>
@@ -69,12 +85,13 @@
         <li class="mobile-menu__item"><a class="mobile-menu__link" href="/b2b/">Бизнесу</a></li>
         <li class="mobile-menu__item"><a class="mobile-menu__link" href="/b2c/">Частным клиентам</a></li>
         <li class="mobile-menu__item"><a class="mobile-menu__link" href="#about">О&nbsp;нас</a></li>
-        <li class="mobile-menu__item"><a class="mobile-menu__link" href="#charity">Благотворительность</a></li>
+        <li class="mobile-menu__item"><a class="mobile-menu__link" href="/charity/">Благотворительность</a></li>
       </ul>
       <div class="mobile-menu__footer">
         <ul class="mobile-menu__lang lang lang--large" aria-label="Язык сайта">
           <li class="lang__item"><a class="lang__link" href="#" hreflang="en" lang="en" data-lang="en">EN</a></li>
           <li class="lang__item"><a class="lang__link" href="#" hreflang="de" lang="de" data-lang="de">DE</a></li>
+          <li class="lang__item"><a class="lang__link" href="#" hreflang="cs" lang="cs" data-lang="cs">CS</a></li>
         </ul>
         <a class="mobile-menu__phone" href="tel:+79000000000">+7 900 000-00-00</a>
         <a class="mobile-menu__button button button--primary" href="#">Оставить заявку</a>
@@ -109,7 +126,7 @@
 
         <div class="hero-stage__bottom">
           <div class="hero-stage__actions">
-            <a class="button button--primary" href="#">
+            <a class="button button--primary" href="/b2c/#contact">
               Обсудить заказ
               <svg class="button__icon" viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M4 10h12M11 5l5 5-5 5" />
@@ -125,7 +142,7 @@
               <span class="facts__label">приобретённый в&nbsp;LIROS</span>
             </li>
             <li class="facts__item">
-              <span class="facts__value">4&nbsp;200+</span>
+              <span class="facts__value">10&nbsp;000+</span>
               <span class="facts__label">соединений для яхт и&nbsp;бизнеса</span>
             </li>
             <li class="facts__item">
@@ -138,24 +155,13 @@
       </div>
     </section>
 
-    <!-- декоративная верёвка между первым экраном и блоком о нас -->
-    <div class="specialist" aria-hidden="true">
-      <!-- верёвка с двумя петлями прорисовывается при прокрутке -->
-      <div class="specialist__rope" aria-hidden="true">
-        <canvas class="specialist__shadow"></canvas>
-        <canvas class="specialist__tube" data-rope-photo="/img/hero/rope-eye-blue.optimized.webp"></canvas>
-        <svg class="specialist__guide" viewBox="0 0 1440 300" preserveAspectRatio="xMidYMid slice"
-          focusable="false">
-          <defs>
-            <path id="specialist-path" pathLength="1"
-              d="M-40 245H469C475 244 492 244 504 242C515 240 527 236 537 232C548 228 558 223 567 217C577 211 585 205 593 198C600 190 607 183 613 175C618 167 623 158 627 150C630 142 632 133 634 125C635 117 635 110 635 103C634 95 632 89 630 83C628 77 624 72 621 68C617 64 613 60 608 58C604 56 599 55 594 55C590 55 585 56 580 58C576 60 571 64 568 68C564 72 561 77 559 83C556 89 555 95 554 102C553 110 554 117 555 125C556 133 559 142 562 150C566 158 570 167 576 175C581 183 588 190 596 197C603 205 612 211 621 217C631 223 641 228 652 232C662 236 674 240 685 242C696 244 708 245 720 245C732 245 744 244 755 242C766 240 778 236 788 232C799 228 809 223 819 217C828 211 837 205 844 198C852 190 859 183 864 175C870 167 874 158 878 150C881 142 884 133 885 125C886 117 887 110 886 103C885 95 884 89 881 83C879 77 876 72 872 68C869 64 864 60 860 58C855 56 850 55 846 55C841 55 836 56 832 58C827 60 823 64 819 68C816 72 812 77 810 83C808 89 806 95 805 102C805 110 805 117 806 125C808 133 810 142 813 150C817 158 822 167 827 175C833 183 840 190 847 197C855 205 863 211 873 217C882 223 892 228 903 232C913 236 925 240 936 242C948 244 965 244 971 245H1480" />
-            <mask id="specialist-reveal" maskUnits="userSpaceOnUse" x="-40" y="0" width="1520" height="300">
-              <use class="specialist__mask" href="#specialist-path" />
-            </mask>
-          </defs>
-          <image class="specialist__image" href="/img/specialist/rope-3d.optimized.webp" width="1440" height="300"
-            mask="url(#specialist-reveal)" />
-        </svg>
+    <!-- парусник между первым экраном и блоком о нас: проплывает при прокрутке (js/sail-pass.js) -->
+    <div class="sail-pass" data-sail-pass>
+      <h2 class="about__title sail-pass__title" id="about-title">Почему выбирают Rope-Pro-Line?</h2>
+      <div class="sail-pass__bob" aria-hidden="true">
+        <img class="sail-pass__boat" data-sail-boat srcset="/img/ships/sailing-yacht-heading-v1.mobile.webp 768w, /img/ships/sailing-yacht-heading-v1.optimized.webp 1254w" sizes="(max-width: 767px) 150px, 290px" src="/img/ships/sailing-yacht-heading-v1.optimized.webp" alt="" width="1254" height="1254" decoding="async">
+        <span class="sail-pass__wave"></span>
+        <span class="sail-pass__spray"></span>
       </div>
     </div>
 
@@ -163,15 +169,6 @@
       <!-- о нас -->
       <section class="about" id="about" aria-labelledby="about-title" data-reveal="about--visible">
         <div class="about__inner">
-          <div class="marine-scene marine-scene--sail" aria-hidden="true">
-            <img class="marine-scene__image" srcset="/img/ships/sailing-yacht-heading-v1.mobile.webp 768w, /img/ships/sailing-yacht-heading-v1.optimized.webp 1254w" sizes="(max-width: 767px) 100vw, 100vw" src="/img/ships/sailing-yacht-heading-v1.optimized.webp" alt="" width="1254" height="1254" loading="lazy" decoding="async">
-          </div>
-          <div class="about__head">
-            <h2 class="about__title" id="about-title">Качество, которое имеет значение</h2>
-          </div>
-
-          <h3 class="about__subtitle">Почему выбирают Rope-Pro-Line?</h3>
-
           <div class="about__showcase showcase">
             <ul class="showcase__list">
               <li class="showcase__item">
@@ -215,16 +212,16 @@
             <div class="showcase__media">
               <div class="showcase__track">
                 <div class="showcase__slide">
-                  <img class="showcase__image" srcset="/img/works/rope-red.mobile.webp 768w, /img/works/rope-red.optimized.webp 1280w" sizes="(max-width: 767px) 100vw, 100vw" src="/img/works/rope-red.optimized.webp" alt="Красный плетёный трос со сплайсом" width="1280" height="960" loading="lazy">
+                  <img class="showcase__image" src="/img/works/Why1.webp" alt="Голубая плетёная петля на конце троса" width="1280" height="960" loading="lazy">
                 </div>
                 <div class="showcase__slide">
-                  <img class="showcase__image" srcset="/img/works/rope-blue.mobile.webp 768w, /img/works/rope-blue.optimized.webp 1280w" sizes="(max-width: 767px) 100vw, 100vw" src="/img/works/rope-blue.optimized.webp" alt="Синий плетёный трос с петлёй" width="1280" height="960" loading="lazy">
+                  <img class="showcase__image" src="/img/works/Why2.webp" alt="Синяя мягкая скоба с узлом" width="1280" height="960" loading="lazy">
                 </div>
                 <div class="showcase__slide">
-                  <img class="showcase__image" src="/img/works/rope-red-shackle.jpg" alt="Мягкая скоба: узел-кнопка и огон" width="650" height="520" loading="lazy">
+                  <img class="showcase__image" src="/img/works/Why3.webp" alt="Светлая петля на конце жёлто-синего троса" width="1280" height="960" loading="lazy">
                 </div>
                 <div class="showcase__slide">
-                  <img class="showcase__image" src="/img/works/rope-blue-ring.jpg" alt="Крупный план плетения синего троса" width="500" height="400" loading="lazy">
+                  <img class="showcase__image" src="/img/works/Why4.webp" alt="Трос с петлёй на тёмном фоне" width="1280" height="965" loading="lazy">
                 </div>
               </div>
             </div>
@@ -271,71 +268,6 @@
         </div>
       </section>
 
-      <!-- благотворительность -->
-      <section class="charity" id="charity" aria-labelledby="charity-title" data-reveal="charity--visible">
-        <div class="charity__inner">
-          <h2 class="charity__formula" id="charity-title" aria-label="Один заказ — один евро на благотворительность">
-            <span class="charity__part">1&nbsp;заказ</span>
-            <svg class="charity__equals" viewBox="0 0 120 64" aria-hidden="true" focusable="false">
-              <defs>
-                <pattern id="charity-rope" width="6" height="6" patternUnits="userSpaceOnUse"
-                  patternTransform="rotate(40)">
-                  <rect width="6" height="6" fill="#1A3D63" />
-                  <rect width="3.2" height="6" fill="#4A7FA7" />
-                  <rect x="0.5" width="0.9" height="6" fill="#B3CFE5" opacity="0.6" />
-                </pattern>
-              </defs>
-              <path class="charity__strand-core" d="M12 20H108M12 44H108" />
-              <path class="charity__strand" d="M12 20H108M12 44H108" />
-            </svg>
-            <span class="charity__part charity__part--accent">1&nbsp;€</span>
-          </h2>
-
-          <div class="charity__row">
-            <div class="charity__about">
-              <p class="charity__lead">Покупая у&nbsp;нас, вы&nbsp;делаете больше</p>
-              <p class="charity__text">Мы&nbsp;считаем, что успешный бизнес&nbsp;— это не&nbsp;только прибыль, но&nbsp;и&nbsp;ответственность
-                перед обществом. Поэтому с&nbsp;каждой продажи мы&nbsp;жертвуем 1&nbsp;евро в&nbsp;пользу приютов для
-                животных и&nbsp;на&nbsp;поддержку пожилых людей.</p>
-              <p class="charity__text">Ваш заказ приносит пользу не&nbsp;только вам. Вы&nbsp;выбираете качественный
-                продукт&nbsp;— и&nbsp;одновременно помогаете тем, кому нужна поддержка.</p>
-            </div>
-
-          </div>
-
-          <div class="charity__gallery gallery">
-            <div class="gallery__stage">
-              <div class="gallery__viewport">
-                <div class="gallery__track">
-                  <figure class="gallery__slide">
-                    <img class="gallery__image" srcset="/img/charity/seniors-help.mobile.webp 768w, /img/charity/seniors-help.optimized.webp 1280w" sizes="(max-width: 767px) 100vw, 100vw" src="/img/charity/seniors-help.optimized.webp"
-                      alt="Пожилая женщина и подросток за столом с продуктовым набором" width="1280" height="960"
-                      loading="lazy">
-                    <figcaption class="gallery__caption">
-                      <span class="gallery__caption-title">Продукты для пожилых людей</span>
-                      <span class="gallery__caption-meta">Социальная инициатива · помощь пожилым</span>
-                    </figcaption>
-                  </figure>
-                </div>
-              </div>
-
-              <button class="gallery__button gallery__button--prev button button--ghost" type="button"
-                aria-label="Предыдущее фото">
-                <svg class="button__icon" viewBox="0 0 20 20" aria-hidden="true">
-                    <path d="M16 10H4M9 5l-5 5 5 5" />
-                  </svg>
-              </button>
-              <button class="gallery__button gallery__button--next button button--ghost" type="button"
-                aria-label="Следующее фото">
-                <svg class="button__icon" viewBox="0 0 20 20" aria-hidden="true">
-                    <path d="M4 10h12M11 5l5 5-5 5" />
-                  </svg>
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <!-- отзывы: реальные тексты добавляются после согласования с клиентами -->
       <section class="reviews" id="reviews" aria-labelledby="reviews-title" data-reveal="reviews--visible">
         <div class="reviews__inner">
@@ -370,7 +302,7 @@
             <li class="footer__item"><a class="footer__link" href="/b2b/">Бизнесу</a></li>
             <li class="footer__item"><a class="footer__link" href="/b2c/">Частным клиентам</a></li>
             <li class="footer__item"><a class="footer__link" href="#about">О&nbsp;нас</a></li>
-            <li class="footer__item"><a class="footer__link" href="#charity">Благотворительность</a></li>
+            <li class="footer__item"><a class="footer__link" href="/charity/">Благотворительность</a></li>
           </ul>
         </nav>
 
@@ -411,6 +343,13 @@
                 </svg>
               </a>
             </li>
+            <li class="footer__social-item" hidden>
+              <a class="footer__social button button--ghost" aria-label="TikTok" data-site-social="tik_tok">
+                <svg class="footer__social-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M14 3h3a5 5 0 0 0 5 5v3a8 8 0 0 1-5-1.7V16a6.5 6.5 0 1 1-7-6.5v3a3.5 3.5 0 1 0 4 3.5z" />
+                </svg>
+              </a>
+            </li>
           </ul>
         </div>
       </div>
@@ -423,11 +362,16 @@
           <li class="footer__legal-item"><a class="footer__legal-link" href="/legal/?document=withdrawal">Widerrufsbelehrung</a></li>
           <li class="footer__legal-item"><a class="footer__legal-link" href="/legal/?document=shipping">Versand &amp; Zahlung</a></li>
         </ul>
+        <div class="footer__studio">
+          <img class="footer__studio-logo" srcset="/img/studio/surgecode-logo.mobile.webp 89w, /img/studio/surgecode-logo.optimized.webp 148w" sizes="26px" src="/img/studio/surgecode-logo.optimized.webp" alt="SurgeCode" width="148" height="160" loading="lazy" decoding="async">
+          <span class="footer__studio-name">Surge<span class="footer__studio-accent">Code</span></span>
+        </div>
         <div class="footer__meta">
           <p class="footer__copy">© 2026 Rope-Pro-Line</p>
           <ul class="footer__lang lang" aria-label="Язык сайта">
             <li class="lang__item"><a class="lang__link" href="#" hreflang="en" lang="en" data-lang="en">EN</a></li>
             <li class="lang__item"><a class="lang__link" href="#" hreflang="de" lang="de" data-lang="de">DE</a></li>
+            <li class="lang__item"><a class="lang__link" href="#" hreflang="cs" lang="cs" data-lang="cs">CS</a></li>
           </ul>
         </div>
       </div>

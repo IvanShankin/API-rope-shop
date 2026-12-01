@@ -33,9 +33,6 @@ pycparser==3.0
 pydantic==2.13.4
 pydantic_core==2.46.4
 Pygments==2.20.0
-pytest==9.1.1
-pytest-asyncio==1.4.0
-pytest-dotenv==0.5.2
 python-dateutil==2.9.0.post0
 python-dotenv==1.2.2
 python-jose==3.5.0

@@ -3,3 +3,10 @@ __pycache__/
 *.pyo
 *.pyd
 .pytest_cache/
+.venv/
+.git/
+.env
+.test.env
+*.env
+media/
+media_tests/

@@ -1,13 +1,15 @@
-import { apiClient as client } from './apiClient.js?v=20261027.10';
+import { apiClient as client } from './apiClient.js';
+import { isCatalogProduct } from './productAdapter.js';
 const auth = { requiresAuth: true };
 const normalize = p => ({ ...p, product_id: p.id, construction: p.name || p.translations?.[0]?.name,
   variants: (p.variants || []).map(v => ({ ...v, diameter_mm: v.size_value, price_per_meter: v.price, weight_g_per_m: v.weight_g })) });
 
 // Admin reads retain inactive records. Public adapters intentionally hide them.
 export const adminCatalogApi = {
-  async list() { const result = await client.get('/products', {...auth,params:{locale:'rus',product_type:'rope'}}); return result.items.filter(p=>p.price_unit==='meter').map(normalize); },
+  async list() { const result = await client.get('/products', {...auth,params:{locale:'rus'}}); return result.items.filter(isCatalogProduct).map(normalize); },
   async detail(id) {
     const product = await client.get(`/products/${Number(id)}`,auth);
+    if (product.product_type === 'finished_product') return normalize(product);
     let settings = null;
     try { settings = await client.get(`/rope_products/${Number(id)}`,auth); } catch(e) { if(e.status!==404) throw e; }
     return { ...normalize(product), ...(settings || {}), variants: normalize(product).variants, hasRopeSettings: Boolean(settings) };
@@ -36,6 +38,7 @@ export const adminCatalogApi = {
         if(Object.entries(values).some(([key,value])=>(old[key]||'')!==(value||'')))await client.patch(`/products/translations/${old.id}`,values,auth);
       } else await client.post(`/products/${id}/translations`,t,auth);
     }
+    if (!settings) return this.detail(id);
     let currentSettings = null;
     try { currentSettings = await client.get(`/rope_products/${id}`,auth); } catch(e) { if(e.status!==404) throw e; }
     if(currentSettings) {

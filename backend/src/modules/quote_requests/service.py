@@ -128,7 +128,7 @@ class QuoteRequestService:
 
         # 3. Разрешение позиций в DTO снимков
         resolved_rope_items = await self._resolve_rope_items(data.rope_items, locale, setting)
-        resolved_service_items = await self._resolve_service_items(data.service_items, locale)
+        resolved_service_items = await self._resolve_service_items(data.service_items, locale, data.configurator_type)
         resolved_extra_items = await self._resolve_extra_items(
             data=data,
             rope_items=resolved_rope_items,
@@ -187,7 +187,7 @@ class QuoteRequestService:
 
         service_items: List[ResolvedServiceItemDTO] = []
         if data.configurator_type in (ConfiguratorType.LOOP_ONLY, ConfiguratorType.SPLICE_ONLY):
-            service_items = await self._resolve_service_items(data.service_items, locale)
+            service_items = await self._resolve_service_items(data.service_items, locale, data.configurator_type)
 
         extra_items = await self._resolve_extra_items(data, rope_items, service_items, locale)
 
@@ -341,12 +341,25 @@ class QuoteRequestService:
             raise RopeProductNotFoundForQuote(
                 f"Product with product_id {r_item.product_id} not found."
             )
+        if rope_product.product and not rope_product.product.is_active:
+            raise QuoteRequestValidationError(
+                f"Product with product_id {r_item.product_id} is inactive."
+            )
 
         variant = await self.variant_repo.get_by_product_and_size(
             product_id=r_item.product_id,
             size_value=r_item.diameter_mm,
+            is_active=True,
         )
         if not variant:
+            inactive_variant = await self.variant_repo.get_by_product_and_size(
+                product_id=r_item.product_id,
+                size_value=r_item.diameter_mm,
+            )
+            if inactive_variant and not inactive_variant.is_active:
+                raise QuoteRequestValidationError(
+                    f"Variant with diameter {r_item.diameter_mm} mm is inactive."
+                )
             raise RopeVariantNotFoundForQuote(
                 f"Variant with diameter {r_item.diameter_mm} mm not found for product {r_item.product_id}."
             )
@@ -354,6 +367,10 @@ class QuoteRequestService:
         color = await self.color_repo.get_by_id(r_item.color_id)
         if not color:
             raise ColorNotFoundForQuote(f"Color with id {r_item.color_id} not found.")
+        if not color.is_active:
+            raise QuoteRequestValidationError(
+                f"Color with id {r_item.color_id} is inactive."
+            )
 
         self._validate_product_color_compatibility(rope_product, r_item.color_id)
 
@@ -462,6 +479,10 @@ class QuoteRequestService:
         splice_type = await self.splice_type_repo.get_by_id(splice_type_id)
         if not splice_type:
             raise SpliceTypeNotFoundForQuote(f"SpliceType with id {splice_type_id} not found.")
+        if not splice_type.is_active:
+            raise QuoteRequestValidationError(
+                f"SpliceType with id {splice_type_id} is inactive."
+            )
 
         splices = rope_product.product.allowed_splices if rope_product.product and rope_product.product.allowed_splices else []
         allowed_ids = [s.splice_type_id for s in splices]
@@ -499,11 +520,12 @@ class QuoteRequestService:
         self,
         items: List[QuoteServiceItemCreate],
         locale: Language,
+        configurator_type: Optional[ConfiguratorType] = None,
     ) -> List[ResolvedServiceItemDTO]:
         """Разрешение списка услуг в DTO снимков."""
         resolved: List[ResolvedServiceItemDTO] = []
         for s_item in items:
-            resolved_item = await self._resolve_single_service_item(s_item, locale)
+            resolved_item = await self._resolve_single_service_item(s_item, locale, configurator_type)
             resolved.append(resolved_item)
         return resolved
 
@@ -511,6 +533,7 @@ class QuoteRequestService:
         self,
         s_item: QuoteServiceItemCreate,
         locale: Language,
+        configurator_type: Optional[ConfiguratorType] = None,
     ) -> ResolvedServiceItemDTO:
         """Валидация и построение DTO-снимка для отдельной услуги (петля/сращивание)."""
         splice_type = await self.splice_type_repo.get_by_id(s_item.splice_type_id)
@@ -518,11 +541,24 @@ class QuoteRequestService:
             raise SpliceTypeNotFoundForQuote(
                 f"SpliceType with id {s_item.splice_type_id} not found."
             )
+        if not splice_type.is_active:
+            raise QuoteRequestValidationError(
+                f"SpliceType with id {s_item.splice_type_id} is inactive."
+            )
+
+        if configurator_type == ConfiguratorType.LOOP_ONLY and splice_type.category != SpliceCategory.LOOP:
+            raise QuoteRequestValidationError(
+                f"Splice type '{splice_type.code}' is not a loop, but configurator type is LOOP_ONLY."
+            )
 
         splice_material = await self.splice_material_repo.get_by_id(s_item.splice_material_id)
         if not splice_material:
             raise SpliceMaterialNotFoundForQuote(
                 f"SpliceMaterial with id {s_item.splice_material_id} not found."
+            )
+        if not splice_material.is_active:
+            raise QuoteRequestValidationError(
+                f"SpliceMaterial with id {s_item.splice_material_id} is inactive."
             )
 
         unit_price = await self.splice_price_repo.get_price(
@@ -801,7 +837,7 @@ class QuoteRequestService:
 
     def _to_response_dto(self, item: QuoteRequest) -> QuoteRequestResponseDTO:
         dto = QuoteRequestResponseDTO.model_validate(item)
-        site_url = "https://ropeshop.com"
+        site_url = ""
         if hasattr(self.config, "default_site_settings") and self.config.default_site_settings.site_url:
             site_url = self.config.default_site_settings.site_url
         if hasattr(self.config, "order_tracking") and getattr(item, "tracking_token", None):

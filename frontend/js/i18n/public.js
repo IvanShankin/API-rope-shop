@@ -1,11 +1,11 @@
-import { getLanguage, languages } from './locale.js?v=20261027.10';
-import { translate } from './translate.js?v=20261027.10';
-import '../seo/public.js?v=20261027.10';
+import { getLanguage, languages } from './locale.js';
+import { translate } from './translate.js';
+import { enhanceLangMenus } from '../ui/lang-menu.js';
+import '../seo/public.js';
 
 // Public pages only. Admin keeps its own Russian interface.
 export function initPublicLanguage() {
   const language = getLanguage();
-  try { localStorage.setItem('rope_lang', language); } catch { /* Storage may be unavailable. */ }
   document.documentElement.lang = language;
   const legalPages = {Impressum:'imprint',Datenschutz:'privacy',AGB:'terms',Widerrufsbelehrung:'withdrawal','Versand & Zahlung':'shipping'};
   document.querySelectorAll('a[href="#"]').forEach(link=>{
@@ -13,7 +13,7 @@ export function initPublicLanguage() {
     if(legalPages[text]) link.href=`/legal/?document=${legalPages[text]}`;
     else if(link.matches('[data-lang]')) return;
     else if(link.matches('.header__button,.mobile-menu__button')) link.href='/configurator/';
-    else {link.removeAttribute('href');link.setAttribute('aria-disabled','true');link.title='Ссылка появится после добавления контактов.';}
+    else {link.removeAttribute('href');link.setAttribute('role','link');link.setAttribute('aria-disabled','true');link.title='Ссылка появится после добавления контактов.';}
   });
   // Keep keyboard focus inside the expanded mobile menu.
   document.addEventListener('keydown',event=>{
@@ -29,11 +29,13 @@ export function initPublicLanguage() {
   },true);
   let dirty = false;
   document.addEventListener('input', event => { if(event.target.closest('form')) dirty = true; });
+  // В разметке страниц есть не все языки (RU, FR): недостающие ссылки добавляем здесь.
   document.querySelectorAll('.lang').forEach(list => {
-    if (!list.querySelector('[data-lang="ru"]')) {
+    for (const code of languages) {
+      if (list.querySelector(`[data-lang="${code}"]`)) continue;
       const item = document.createElement('li');item.className='lang__item';
-      item.innerHTML='<a class="lang__link" href="?lang=ru" hreflang="ru" lang="ru" data-lang="ru">RU</a>';
-      list.prepend(item);
+      item.innerHTML=`<a class="lang__link" href="?lang=${code}" hreflang="${code}" lang="${code}" data-lang="${code}">${code.toUpperCase()}</a>`;
+      list.append(item);
     }
   });
   document.querySelectorAll('[data-lang]').forEach(link => {
@@ -50,6 +52,7 @@ export function initPublicLanguage() {
       // Persist only after the new page opens. Cancelling beforeunload must not change the preference.
     });
   });
+  enhanceLangMenus(language);
   const blocked = 'script,style,[data-no-translate],[translate="no"]';
   const attributes = ['aria-label','placeholder','title','alt'];
   const visit = node => {
@@ -70,7 +73,7 @@ export function initPublicLanguage() {
       const href=node.getAttribute('href');
       if(href && !href.startsWith('#')) {
         const url=new URL(href,location.href);
-        if(url.origin===location.origin && /^\/(?:$|(?:catalog|category|configurator|b2b|b2c|legal)\/$)/.test(url.pathname)) {
+        if(url.origin===location.origin && /^\/(?:$|(?:catalog|category|configurator|b2b|b2c|legal|charity)\/$)/.test(url.pathname)) {
           if(language==='de') url.searchParams.delete('lang'); else url.searchParams.set('lang',language);
           const next=url.pathname+url.search+url.hash;
           if(href!==next) node.setAttribute('href',next);

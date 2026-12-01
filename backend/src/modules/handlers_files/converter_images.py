@@ -6,6 +6,9 @@ from typing import Optional, Set
 
 from fastapi import UploadFile
 from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
+
+# Защита от декомпрессионных бомб (максимум 50 млн пикселей)
+Image.MAX_IMAGE_PIXELS = 50_000_000
 import pillow_heif
 
 from src.core.config import Config
@@ -38,9 +41,13 @@ def _convert_image_sync(
             )
 
             if is_animated:
+                if getattr(image, "n_frames", 1) > 100:
+                    raise InvalidImageFormat("Анимация содержит слишком много кадров (максимум 100).")
                 frames = []
                 durations = []
-                for frame in ImageSequence.Iterator(image):
+                for idx, frame in enumerate(ImageSequence.Iterator(image)):
+                    if idx >= 100:
+                        break
                     f = ImageOps.exif_transpose(frame) or frame
                     if f.mode in ("RGBA", "LA"):
                         f_conv = f.copy()
@@ -177,17 +184,17 @@ class HandlerImages:
 
         # Определяем итоговый путь сохранения файла
         if dest.is_dir() or not dest.suffix:
-            filename_stem = (
-                Path(photo.filename).stem if photo.filename else uuid.uuid4().hex
-            )
-            target_path = (dest / f"{filename_stem}.webp").resolve()
+            raw_stem = Path(photo.filename).name if photo.filename else uuid.uuid4().hex
+            safe_stem = Path(raw_stem).stem or uuid.uuid4().hex
+            target_path = (dest / f"{safe_stem}.webp").resolve()
         else:
             target_path = dest.with_suffix(".webp").resolve()
 
         target_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # Временный файл в директории temp из конфига
-        temp_filename = f"temp_{uuid.uuid4().hex}_{photo.filename or 'upload'}"
+        # Временный файл в директории temp из конфига (безопасное имя без photo.filename)
+        ext = Path(photo.filename or "").suffix.lower() or ".tmp"
+        temp_filename = f"temp_{uuid.uuid4().hex}{ext}"
         temp_file_path = (self.config.paths.temp / temp_filename).resolve()
 
         try:
@@ -206,12 +213,7 @@ class HandlerImages:
             if total_size == 0:
                 raise InvalidImageFormat("Файл пуст.")
 
-            # Сохранение оригинала до конвертации (если запрошено)
-            if original_dest is not None:
-                original_dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(temp_file_path, original_dest)
-
-            # Выполняем тяжелую конвертацию Pillow в фоновом потоке
+            # Выполняем тяжелую конвертацию Pillow в фоновом потоке (одновременно валидируя изображение)
             await asyncio.to_thread(
                 _convert_image_sync,
                 temp_file_path,
@@ -219,6 +221,11 @@ class HandlerImages:
                 quality,
                 lossless,
             )
+
+            # Сохранение оригинала только ПОСЛЕ успешной проверки и конвертации
+            if original_dest is not None:
+                original_dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(temp_file_path, original_dest)
 
         finally:
             # Удаляем временный файл

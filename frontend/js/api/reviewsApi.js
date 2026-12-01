@@ -1,8 +1,10 @@
-import {apiClient as client} from './apiClient.js?v=20261106.1';
+import {apiClient as client} from './apiClient.js';
 const auth={requiresAuth:true};
 export const reviewsApi={
-  async list(locale,admin=false) {
-    const result = await client.get('/reviews',{requiresAuth:admin,params:{locale,...(!admin?{status:'confirmed',is_published:true}:{})}});
+  // page = {skip, limit} — постраничная загрузка на сайте (бэкенд отдаёт items + total).
+  async list(locale,admin=false,page={}) {
+    const paging=Number.isInteger(page.limit)?{skip:Math.max(0,page.skip|0),limit:page.limit}:{};
+    const result = await client.get('/reviews',{requiresAuth:admin,params:{locale,...(!admin?{status:'confirmed',is_published:true}:{}),...paging}});
     if (!admin) return result;
     if (!result.items.length) return result;
     // The API omits moderation fields from list DTOs. Resolve membership with

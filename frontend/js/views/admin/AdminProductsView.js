@@ -1,9 +1,10 @@
-import { AdminNotificationView } from './AdminNotificationView.js?v=20261106.1';
-import { AdminRecordList } from './AdminRecordList.js?v=20261106.1';
-import { escapeHtml as esc, displayName } from '../../utils/text.js?v=20261106.1';
-import { mediaUrl } from '../../utils/media.js?v=20261106.1';
-import { langTabsMarkup, bindLangTabs, refreshLangIndicators } from './langTabs.js?v=20261106.1';
-import { transliterate, variantRowMarkup } from './adminProductParts.js?v=20261106.1';
+import { AdminNotificationView } from './AdminNotificationView.js';
+import { AdminRecordList } from './AdminRecordList.js';
+import { escapeHtml as esc, displayName } from '../../utils/text.js';
+import { mediaUrl } from '../../utils/media.js';
+import { langTabsMarkup, bindLangTabs, refreshLangIndicators } from './langTabs.js';
+import { transliterate, variantRowMarkup } from './adminProductParts.js';
+import { revealForm } from './revealForm.js';
 
 export { transliterate };
 
@@ -12,7 +13,7 @@ export class AdminProductsView {
     this.root = root;
     this.baselines = new Map();
     this.events = new AbortController();
-    this.recordList = new AdminRecordList(root.querySelector('[data-product-select]'), this.events.signal, { search: 'Найти канат', placeholder: 'Название или номер', empty: 'Канатов пока нет. Нажмите «Добавить канат».' });
+    this.recordList = new AdminRecordList(root.querySelector('[data-product-select]'), this.events.signal, { search: 'Найти товар', placeholder: 'Название или номер', empty: 'Товаров пока нет.' });
     this.slugTouched = false;
     this.currentProduct = null;
   }
@@ -21,7 +22,7 @@ export class AdminProductsView {
     const options = { signal: this.events.signal };
     this.root.querySelector('[data-products-refresh]').addEventListener('click', refresh, options);
     this.recordList.onSelect = select;
-    this.root.querySelector('[data-product-new]').addEventListener('click', create, options);
+    this.root.querySelectorAll('[data-product-new]').forEach(button => button.addEventListener('click', () => create(button.dataset.productNew), options));
 
     this.root.addEventListener('submit', e => {
       if (!e.target.matches('[data-product-form], [data-variant-form], [data-product-colors-form], [data-color-order-form]')) return;
@@ -55,10 +56,10 @@ export class AdminProductsView {
       const subRu = form.querySelector('[name=subtitle_rus]')?.value || '';
       const descRu = form.querySelector('[name=description_rus]')?.value || '';
       if (!nameRu.trim()) {
-        this.message('Сначала введите русское название каната.', 'warning');
+        this.message('Сначала введите русское название товара.', 'warning');
         return;
       }
-      ['eng', 'ger'].forEach(locale => {
+      ['eng', 'ger', 'ces', 'fra'].forEach(locale => {
         const nameEl = form.querySelector(`[name=name_${locale}]`);
         const subEl = form.querySelector(`[name=subtitle_${locale}]`);
         const descEl = form.querySelector(`[name=description_${locale}]`);
@@ -78,8 +79,7 @@ export class AdminProductsView {
       const index = container.querySelectorAll('[data-variant-form]').length;
       container.insertAdjacentHTML('beforeend', this.variantRow(null, index));
       const newRow = container.lastElementChild;
-      const diamInput = newRow?.querySelector('[name=diameter_mm]');
-      diamInput?.focus();
+      revealForm(newRow, this.finished ? '[name=variant_name]' : '[name=diameter_mm]', 'center');
     }, options);
 
     // Удаление ещё не сохранённой новой строки диаметра
@@ -171,6 +171,7 @@ export class AdminProductsView {
     this.recordList.busy(value);
   }
   setSelection(id) { this.recordList.select(id); }
+  revealEditor() { revealForm(this.root.querySelector('[data-product-editor]')); }
   clear() {
     this.root.querySelector('[data-product-editor]').replaceChildren();
     this.baselines.clear();
@@ -219,12 +220,14 @@ export class AdminProductsView {
     this.recordList.setItems(products.map(p => ({
       id: p.product_id,
       label: p.name || p.translations?.[0]?.name || p.construction || 'Без названия',
-      detail: p.is_active === false ? 'Скрыт с сайта' : '',
+      detail: [p.product_type === 'finished_product' ? 'Готовое изделие' : 'Канат', p.is_active === false ? 'Скрыт с сайта' : ''].filter(Boolean).join(' · '),
       search: (p.translations || []).map(t => t.name).join(' ')
     })));
   }
 
-  renderProduct(product, groups, materials) {
+  renderProduct(product, groups, materials, type = 'rope') {
+    this.finished = (product?.product_type || type) === 'finished_product';
+    const finished = this.finished;
     this.currentProduct = product;
     this.slugTouched = Boolean(product?.slug);
     this.recordList.select(product?.product_id);
@@ -240,7 +243,7 @@ export class AdminProductsView {
 
     const p = product || {};
 
-    const translations = ['rus', 'eng', 'ger'].map(locale => {
+    const translations = ['rus', 'eng', 'ger', 'ces', 'fra'].map(locale => {
       const t = p.translations?.find(item => item.locale === locale) || {};
       return { locale, name: t.name || '', subtitle: t.subtitle || '', description: t.description || '' };
     });
@@ -259,14 +262,14 @@ export class AdminProductsView {
 
     this.root.querySelector('[data-product-editor]').innerHTML = `
       <div class="product-header">
-        <h2 class="product-header__title">${product ? `Канат: ${esc(p.name || p.translations?.[0]?.name || `#${Number(p.product_id)}`)}` : 'Новый канат'}</h2>
+        <h2 class="product-header__title">${product ? `${finished ? 'Готовое изделие' : 'Канат'}: ${esc(p.name || p.translations?.[0]?.name || `#${Number(p.product_id)}`)}` : finished ? 'Новое готовое изделие' : 'Новый канат'}</h2>
         ${product ? `
           <div class="product-header__actions">
-            <a class="btn btn--ghost btn--small" href="/configurator/?product=${Number(p.product_id)}" target="_blank" rel="noopener">
+            ${finished ? '' : `<a class="btn btn--ghost btn--small" href="/configurator/?product=${Number(p.product_id)}" target="_blank" rel="noopener">
               Посмотреть в конфигураторе
-            </a>
+            </a>`}
             <button class="btn btn--danger btn--small" type="button" data-product-remove>
-              Удалить канат
+              Удалить товар
             </button>
           </div>
         ` : ''}
@@ -274,10 +277,11 @@ export class AdminProductsView {
 
       <!-- Основная форма каната -->
       <form data-product-form class="product-editor">
+        <input type="hidden" name="product_type" value="${finished ? 'finished_product' : 'rope'}">
         <!-- Языковые вкладки: Название, подзаголовок и описание -->
         <div class="card card--static card--padded product-text-card">
           <h3 class="product-text-card__title">Название и описание</h3>
-          <p class="product-text-card__hint">Текст на трёх языках.</p>
+          <p class="product-text-card__hint">Текст на четырёх языках.</p>
           ${langTabsMarkup({
             label: 'Язык текста товара',
             filled: Object.fromEntries(translations.map(t => [t.locale, Boolean(t.name || t.subtitle || t.description)])),
@@ -305,6 +309,20 @@ export class AdminProductsView {
               <span class="field__label">Описание (нем.)</span>
               <textarea class="field__input field__textarea" name="description_ger" rows="3">${esc(translations.find(t => t.locale === 'ger')?.description || '')}</textarea>
             </label>`,
+              ces: `
+            ${input('name_ces', 'Название (чеш.)', translations.find(t => t.locale === 'ces')?.name, 'maxlength="255"')}
+            ${input('subtitle_ces', 'Подзаголовок (чеш.)', translations.find(t => t.locale === 'ces')?.subtitle, 'maxlength="255"')}
+            <label class="field">
+              <span class="field__label">Описание (чеш.)</span>
+              <textarea class="field__input field__textarea" name="description_ces" rows="3">${esc(translations.find(t => t.locale === 'ces')?.description || '')}</textarea>
+            </label>`,
+              fra: `
+            ${input('name_fra', 'Название (фр.)', translations.find(t => t.locale === 'fra')?.name, 'maxlength="255"')}
+            ${input('subtitle_fra', 'Подзаголовок (фр.)', translations.find(t => t.locale === 'fra')?.subtitle, 'maxlength="255"')}
+            <label class="field">
+              <span class="field__label">Описание (фр.)</span>
+              <textarea class="field__input field__textarea" name="description_fra" rows="3">${esc(translations.find(t => t.locale === 'fra')?.description || '')}</textarea>
+            </label>`,
             },
           })}
         </div>
@@ -312,7 +330,7 @@ export class AdminProductsView {
         <!-- Параметры и разделы каталога -->
         <details class="admin-disclosure" open>
           <summary class="admin-disclosure__summary">
-            <span>Категория и характеристики каната</span>
+            <span>Категория и характеристики</span>
           </summary>
           <div class="admin-disclosure__body">
             <div class="fields fields--two">
@@ -328,7 +346,12 @@ export class AdminProductsView {
               
 
               <label class="field">
-                <span class="field__label">Группа материала *</span>
+                 ${finished ? `<span class="field__label">Единица цены</span>
+                <select class="field__input" name="price_unit">
+                  <option value="piece">Штука</option>
+                  <option value="set" ${p.price_unit === 'set' ? 'selected' : ''}>Комплект</option>
+                  ${p.price_unit === 'meter' ? '<option value="meter" selected>Метр</option>' : ''}
+                </select></label>` : `<span class="field__label">Группа материала *</span>
                 <select class="field__input" name="material_group_id" required>
                   <option value="">Выберите группу</option>
                   ${options(groups, p.material_group_id)}
@@ -358,7 +381,7 @@ export class AdminProductsView {
                     <option value="${esc(currentConst)}" selected>${esc(currentConst)}</option>
                   ` : ''}
                 </select>
-              </label>
+              </label>`}
             </div>
 
             <div class="fields fields--two">
@@ -373,7 +396,7 @@ export class AdminProductsView {
                 <span class="tick__box" aria-hidden="true"></span>
                 <span class="tick__text">Показывать в каталоге</span>
               </label>
-              <label class="tick">
+              ${finished ? '' : `<label class="tick">
                 <input class="tick__input" name="has_configurator" type="checkbox" ${p.has_configurator !== false ? 'checked' : ''}>
                 <span class="tick__box" aria-hidden="true"></span>
                 <span class="tick__text">Можно собрать заказ в конфигураторе</span>
@@ -382,10 +405,10 @@ export class AdminProductsView {
                 <input class="tick__input" name="can_be_spliced" type="checkbox" ${p.can_be_spliced !== false ? 'checked' : ''}>
                 <span class="tick__box" aria-hidden="true"></span>
                 <span class="tick__text">Сращивание</span>
-              </label>
+              </label>`}
             </div>
 
-            <!-- Тексты конструкции -->
+            ${finished ? '' : `<!-- Тексты конструкции -->
             <div class="fields fields--two" style="margin-top: 16px;">
               <label class="field">
                 <span class="field__label">Сердечник</span>
@@ -396,12 +419,12 @@ export class AdminProductsView {
                 <textarea class="field__input field__textarea" name="cover_description" rows="2">${esc(p.cover_description || '')}</textarea>
               </label>
             </div>
-            <input type="hidden" name="construction" value="${esc(p.construction || '')}">
+            <input type="hidden" name="construction" value="${esc(p.construction || '')}">`}
           </div>
         </details>
       </form>
 
-      <!-- Доступные заделки сохраняются вместе с товаром отдельным запросом API. -->
+      ${finished ? '' : `<!-- Доступные заделки сохраняются вместе с товаром отдельным запросом API. -->
       <details class="admin-disclosure" open>
         <summary class="admin-disclosure__summary"><span>Заделки каната</span><span class="admin-disclosure__hint">Отметьте, какие концы можно заказать</span></summary>
         <div class="admin-disclosure__body">
@@ -412,15 +435,16 @@ export class AdminProductsView {
         </div>
       </details>
 
+      `}
       <!-- Диаметры и цены каната -->
       <details class="admin-disclosure" open>
         <summary class="admin-disclosure__summary">
-          <span>Диаметры и цены каната</span>
-          <span class="admin-disclosure__hint">Диаметры, цена и нагрузка</span>
+          <span>${finished ? 'Варианты и цены изделия' : 'Диаметры и цены каната'}</span>
+          <span class="admin-disclosure__hint">${finished ? '' : 'Диаметры, цена и нагрузка'}</span>
         </summary>
         <div class="admin-disclosure__body">
           <div class="variants-table-wrap">
-            <div class="variants-table-header">
+            ${finished ? '' : `<div class="variants-table-header">
               <div class="col-diam">Диаметр, мм *</div>
               <div class="col-price">Цена/метр, € *</div>
               <div class="col-load">Разрывная нагрузка, кг</div>
@@ -429,6 +453,7 @@ export class AdminProductsView {
               <div class="col-active">На сайте</div>
               <div class="col-action"></div>
             </div>
+            `}
             <div class="variants-table-body" data-variants-container>
               ${((p.variants || []).length > 0)
         ? [...p.variants].sort((a, b) => (Number(a.index) || 0) - (Number(b.index) || 0)).map((v, i) => this.variantRow(v, i)).join('')
@@ -437,14 +462,14 @@ export class AdminProductsView {
             </div>
             <div class="variants-table-footer">
               <button class="btn btn--ghost btn--small" type="button" data-action="add-variant">
-                + Добавить диаметр
+                + Добавить ${finished ? 'вариант' : 'диаметр'}
               </button>
             </div>
           </div>
         </div>
       </details>
 
-      <!-- Доступные цвета -->
+      ${finished ? '' : `<!-- Доступные цвета -->
       <details class="admin-disclosure" open>
         <summary class="admin-disclosure__summary">
           <span>Доступные цвета каната</span>
@@ -477,11 +502,12 @@ export class AdminProductsView {
         </div>
       </details>
 
+      `}
       <!-- Фотографии товара -->
       
         <details class="admin-disclosure" data-product-photos open>
           <summary class="admin-disclosure__summary">
-            <span>Фотографии каната</span>
+            <span>Фотографии товара</span>
             <span class="admin-disclosure__hint">Главное фото — обложка в каталоге</span>
           </summary>
           <div class="admin-disclosure__body">
@@ -499,7 +525,7 @@ export class AdminProductsView {
                 <div class="admin-photos-grid">
                   ${(p.images || []).map(img => `
                     <div class="admin-photo-card ${img.is_main ? 'admin-photo-card--main' : ''}">
-                      <img class="admin-photo-card__img" src="${esc(mediaUrl(img.image_url))}" alt="Фото каната #${Number(img.id)}">
+                      <img class="admin-photo-card__img" src="${esc(mediaUrl(img.image_url))}" alt="Фото товара #${Number(img.id)}">
                       <div class="admin-photo-card__meta">
                         ${img.is_main ? `
                           <span class="admin-photo-card__badge">★ Главное фото</span>
@@ -515,9 +541,9 @@ export class AdminProductsView {
                     </div>
                   `).join('')}
                 </div>
-              ` : '<p class="field__hint" style="margin-top: 12px;">У этого каната пока нет фотографий.</p>'}
+              ` : '<p class="field__hint" style="margin-top: 12px;">У этого товара пока нет фотографий.</p>'}
             ` : `
-              <p class="field__hint">Фото можно добавить после сохранения каната.</p>
+              <p class="field__hint">Фото можно добавить после сохранения товара.</p>
             `}
           </div>
         </details>
@@ -527,7 +553,7 @@ export class AdminProductsView {
            она нажимает эту кнопку (AdminNavigation.saveCurrent). -->
       <div class="admin-product-save" hidden>
         <button class="btn btn--primary btn--large" type="button" data-products-save>
-          ${product ? 'Сохранить все изменения' : 'Создать канат'}
+          ${product ? 'Сохранить все изменения' : finished ? 'Создать изделие' : 'Создать канат'}
         </button>
       </div>
     `;
@@ -536,6 +562,6 @@ export class AdminProductsView {
   }
 
   variantRow(variant, index = 0) {
-    return variantRowMarkup(variant, index);
+    return variantRowMarkup(variant, index, this.finished);
   }
 }

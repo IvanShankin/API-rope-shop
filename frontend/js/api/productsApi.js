@@ -1,15 +1,15 @@
-import { apiClient } from './apiClient.js?v=20261106.1';
-import { apiLocale } from '../i18n/locale.js?v=20261106.1';
-import { normalizeProduct } from './productAdapter.js?v=20261106.1';
+import { apiClient } from './apiClient.js';
+import { apiLocale } from '../i18n/locale.js';
+import { normalizeProduct, isCatalogProduct } from './productAdapter.js';
 
 export const productsApi = {
   async getCatalogFilters() {
     return apiClient.get('/catalog/filters', { params: { locale: apiLocale() } });
   },
   async listDetailedProducts(params = {}) {
-    const result = await apiClient.get('/products', { params: { locale: apiLocale(), is_active: true, product_type: 'rope', ...params } });
+    const result = await apiClient.get('/products', { params: { locale: apiLocale(), is_active: true, ...params } });
     if (!Array.isArray(result?.items)) throw new Error('Некорректный ответ каталога');
-    return result.items.filter(p => p.price_unit === 'meter').map(p => ({ ...normalizeProduct(p), material_group_id: p.category_id }));
+    return result.items.filter(isCatalogProduct).map(p => ({ ...normalizeProduct(p), material_group_id: p.category_id }));
   },
 
   async getMaterialGroups() {

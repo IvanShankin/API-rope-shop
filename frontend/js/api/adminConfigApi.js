@@ -1,5 +1,5 @@
-import { apiClient as client } from './apiClient.js?v=20261106.1';
-import { adminCatalogApi } from './adminCatalogApi.js?v=20261106.1';
+import { apiClient as client } from './apiClient.js';
+import { adminCatalogApi } from './adminCatalogApi.js';
 const auth = { requiresAuth:true };
 export const adminConfigApi = {
   list: async (section,params) => {

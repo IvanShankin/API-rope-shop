@@ -1,8 +1,11 @@
-import {appendTrackingLink} from '../../utils/tracking.js?v=20261106.1';
-import { catalogLink, updateLoadState } from '../../ui/load-state.js?v=20261106.1';
-import { BaseView } from '../BaseView.js?v=20261106.1';
-import { RopeSvgRenderer } from './RopeSvgRenderer.js?v=20261106.1';
-import { escapeHtml, displayName } from '../../utils/text.js?v=20261106.1';
+import {trackingPath} from '../../utils/tracking.js';
+import { catalogLink, updateLoadState } from '../../ui/load-state.js';
+import { BaseView } from '../BaseView.js';
+import { RopeSvgRenderer } from './RopeSvgRenderer.js';
+import { NotificationView } from '../common/NotificationView.js';
+import { escapeHtml, displayName } from '../../utils/text.js';
+import { translate as t } from '../../i18n/translate.js';
+import { attachPhoneMask, phoneValue } from '../../utils/phoneMask.js';
 
 export class ConfiguratorView extends BaseView {
   constructor(root = '#configurator') {
@@ -17,6 +20,8 @@ export class ConfiguratorView extends BaseView {
     this.lengthInput = this.form?.elements['cfg-length'];
     this.range = this.$('[data-cfg-range]');
     this.qtyInput = this.form?.elements['cfg-qty'];
+    this.phoneInput = this.form?.elements['cfg-phone'];
+    attachPhoneMask(this.phoneInput);
     this.linesContainer = this.$('[data-cfg-lines]');
     this.submitStatus = this.$('[data-cfg-submit-status]');
     this.selectionValid = false;
@@ -129,7 +134,7 @@ export class ConfiguratorView extends BaseView {
       const customerData = {
         name: formData.get('cfg-name') || '',
         email: formData.get('cfg-email') || '',
-        phone: formData.get('cfg-phone') || '',
+        phone: this.phoneInput ? phoneValue(this.phoneInput) : '',
         comment: formData.get('cfg-comment') || '',
       };
 
@@ -150,11 +155,19 @@ export class ConfiguratorView extends BaseView {
     const status = snapshot.priceStatus;
     const ready = status === 'ready';
     const money = (value) => `${(Math.round(Number(value) * 100) / 100).toFixed(2)} ${calculation.currency}`;
-    this.priceMessage.textContent = status === 'loading' ? 'Считаем стоимость…' : snapshot.priceError || '';
+    this.priceMessage.textContent = status === 'loading' ? 'Считаем стоимость…' : status === 'invalid' ? snapshot.priceError || '' : '';
     this.priceMessage.dataset.state = status;
     this.priceRetry.hidden = !snapshot.priceRetry;
     this.priceMessage.hidden = !this.priceMessage.textContent;
     this.$('.summary')?.setAttribute('aria-busy', String(status === 'loading'));
+    if (status === 'error' && snapshot.priceError) {
+      if (this.lastPriceWarning !== snapshot.priceError) {
+        this.lastPriceWarning = snapshot.priceError;
+        NotificationView.bar({ type: 'warning', title: t('Расчёт недоступен'), message: t(snapshot.priceError), duration: 10000 });
+      }
+    } else if (ready) {
+      this.lastPriceWarning = '';
+    }
 
     // 1. Текстовые выводы
     this.out('caption', `${currentProduct?.name || 'Канат'} · ${state.diameterMm ?? '—'} мм`);
@@ -362,25 +375,25 @@ export class ConfiguratorView extends BaseView {
   }
 
   showSubmitSuccess(response) {
-    if (this.submitStatus) {
-      this.submitStatus.innerHTML = `
-        <span class="summary__result summary__result--ok">
-          Заявка принята! Номер: <strong>${escapeHtml(response.request_number)}</strong>.<br>
-          ${response.total_price != null ? `Сумма в ответе сервера: ${escapeHtml(response.total_price)} ${escapeHtml(response.currency || 'EUR')}.` : ''}
-          Окончательную стоимость и срок подтвердит менеджер.
-        </span>
-      `;
-      appendTrackingLink(this.submitStatus, response);
-    }
+    if (this.submitStatus) this.submitStatus.textContent = '';
+    const message = [
+      response.total_price != null ? t(`Сумма в ответе сервера: ${response.total_price} ${response.currency || 'EUR'}.`) : '',
+      t('Окончательную стоимость и срок подтвердит менеджер.'),
+    ].filter(Boolean).join('\n');
+    NotificationView.bar({
+      type: 'success',
+      title: `${t('Заявка принята! Номер:')} ${response.request_number}`,
+      message,
+      link: { href: trackingPath(response), label: t('Посмотреть заявку') },
+    });
   }
 
   showSubmitError(errorMessage) {
-    if (this.submitStatus) {
-      this.submitStatus.innerHTML = `
-        <span class="summary__result summary__result--error">
-          Ошибка отправки: ${escapeHtml(errorMessage)}
-        </span>
-      `;
-    }
+    if (this.submitStatus) this.submitStatus.textContent = '';
+    NotificationView.bar({
+      type: 'error',
+      title: t('Не удалось отправить заявку'),
+      message: t(errorMessage),
+    });
   }
 }

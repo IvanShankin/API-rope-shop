@@ -1,9 +1,9 @@
-import { catalogLink, updateLoadState } from '../../ui/load-state.js?v=20261106.1';
-import { BaseView } from '../BaseView.js?v=20261106.1';
-import { escapeHtml as esc } from '../../utils/text.js?v=20261106.1';
-import { translate } from '../../i18n/translate.js?v=20261106.1';
-import { getLanguage } from '../../i18n/locale.js?v=20261106.1';
-import { mediaUrl } from '../../utils/media.js?v=20261106.1';
+import { catalogLink, updateLoadState } from '../../ui/load-state.js';
+import { BaseView } from '../BaseView.js';
+import { escapeHtml as esc } from '../../utils/text.js';
+import { translate } from '../../i18n/translate.js';
+import { getLanguage } from '../../i18n/locale.js';
+import { mediaUrl } from '../../utils/media.js';
 
 const filterLabels = {
   title: ['Фильтр', 'Filter', 'Filter'],
@@ -17,6 +17,32 @@ const filterLabels = {
   emptyCategory: ['В этом разделе пока нет товаров.', 'There are no products in this category yet.', 'In dieser Kategorie gibt es noch keine Produkte.'],
 };
 const label = key => filterLabels[key][{ ru: 0, en: 1, de: 2 }[getLanguage()] ?? 0];
+
+function priceUnit(product) {
+  return { piece: 'шт.', set: 'компл.', meter: 'м' }[product.price_unit] || 'м';
+}
+
+function categoryPrice(products) {
+  const minimums = new Map();
+  for (const product of products) {
+    const unit = priceUnit(product);
+    for (const variant of product.variants) {
+      if (variant.price == null) continue;
+      const price = Number(variant.price);
+      if (Number.isFinite(price)) minimums.set(unit, Math.min(minimums.get(unit) ?? Infinity, price));
+    }
+  }
+  if (!minimums.size) return products.length ? 'Цены пока не указаны' : 'Товары пока не добавлены.';
+  return Array.from(minimums, ([unit, price]) => translate(`от ${price} €/${unit}`)).join(' · ');
+}
+
+function finishedPrices(product) {
+  if (!product.variants.length) return '<p>Цена пока не указана.</p>';
+  return `<div class="product__table-wrap"><table class="product__table">
+    <thead><tr><th class="product__cell">Вариант</th><th class="product__cell product__cell--price">Цена, €/${priceUnit(product)}</th></tr></thead>
+    <tbody>${product.variants.map(v => `<tr><td class="product__cell">${esc(v.variant_name)}</td><td class="product__cell product__cell--price">${esc(v.price)}</td></tr>`).join('')}</tbody>
+  </table></div>`;
+}
 
 export class CatalogView extends BaseView {
   constructor(root) {
@@ -180,34 +206,33 @@ export class CatalogView extends BaseView {
       const columnClasses = this.groupColumnClasses(populated.length);
       this.container.innerHTML = `<ul class="catalog__list">${populated.map((group, index) => {
         const items = products.filter((p) => Number(p.material_group_id) === Number(group.id));
-        const prices = items.flatMap((p) => p.variants).filter(v => v.price_per_meter != null).map((v) => Number(v.price_per_meter)).filter(Number.isFinite);
         const picture = mediaUrl(group.image_url);
         const modifier = columnClasses[index] ? ` ${columnClasses[index]}` : '';
         return `<li class="catalog__item${modifier}">
           <a class="catalog__card category category--text" href="/category/?group=${Number(group.id)}">
             ${picture ? `<span class="category__media"><img class="category__image" src="${esc(picture)}" alt="" width="960" height="640" loading="lazy" decoding="async"></span>` : ''}
             <span class="category__info"><span class="category__title">${esc(group.name || group.code)}</span>
-            <span class="category__price">${prices.length ? `от ${Math.min(...prices)} €/м` : items.length ? 'Нет доступных диаметров' : 'Товары пока не добавлены.'}</span></span>
+            <span class="category__price">${categoryPrice(items)}</span></span>
           </a></li>`;
       }).join('')}</ul>`;
       return;
     }
     this.container.innerHTML = products.map((product, index) => `
       <article class="product product--api product--visible ${index % 2 ? 'product--reverse' : ''}" data-product-id="${Number(product.product_id)}">
-        <div class="product__gallery">
+        ${product.product_type === 'finished_product' && !product.main_image_url ? '' : `<div class="product__gallery">
           <div class="product__media">
             <img class="product__image" src="${esc(mediaUrl(product.main_image_url) || (index % 2 ? '/img/works/rope-red.jpg' : '/img/works/rope-blue.jpg'))}" alt="${esc(product.main_image_url ? product.name : 'Тестовое фото каната')}" loading="lazy">
           </div>
           ${product.main_image_url ? '' : '<p class="product__maker">Тестовое фото</p>'}
-        </div>
+        </div>`}
         <div class="product__info">
           <h2 class="product__title">${esc(product.name)}</h2>
           <p class="product__text">${esc(product.description)}</p>
-          <div class="product__table-wrap"><table class="product__table">
+          ${product.product_type === 'finished_product' ? finishedPrices(product) : `<div class="product__table-wrap"><table class="product__table">
             <thead><tr class="product__row product__row--head"><th class="product__cell">Диаметр, мм</th><th class="product__cell">Нагрузка, daN</th><th class="product__cell">Вес, г/м</th><th class="product__cell product__cell--price">Цена, €/м</th></tr></thead>
             <tbody>${product.variants.map((variant) => `<tr class="product__row"><td class="product__cell product__cell--key">${esc(variant.diameter_mm)}</td><td class="product__cell">${esc(variant.breaking_load_dan ?? '—')}</td><td class="product__cell">${esc(variant.weight_g_per_m ?? '—')}</td><td class="product__cell product__cell--price">${esc(variant.price_per_meter)}</td></tr>`).join('')}</tbody>
           </table></div>
-          ${product.variants.length && product.has_configurator !== false ? `<a class="button button--primary" href="/configurator/?product=${Number(product.product_id)}">Собрать трос</a>` : product.variants.length ? '' : '<p>Нет доступных диаметров.</p>'}
+          ${product.variants.length && product.has_configurator !== false ? `<a class="button button--primary" href="/configurator/?product=${Number(product.product_id)}">Собрать трос</a>` : product.variants.length ? '' : '<p>Нет доступных диаметров.</p>'}`}
         </div>
       </article>`).join('');
   }

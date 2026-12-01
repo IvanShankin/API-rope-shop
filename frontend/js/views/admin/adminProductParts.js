@@ -1,5 +1,5 @@
 // Разметка для редактора каната (вынесено из AdminProductsView.js).
-import { escapeHtml as esc } from '../../utils/text.js?v=20261106.1';
+import { escapeHtml as esc } from '../../utils/text.js';
 
 export function transliterate(text) {
   const map = {
@@ -18,9 +18,19 @@ export function transliterate(text) {
     .slice(0, 100);
 }
 
-export function variantRowMarkup(variant, index = 0) {
+export function variantRowMarkup(variant, index = 0, finished = false) {
   const v = variant || {};
   const tempId = v.id ? '' : `temp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  if (finished) return `
+    <form data-variant-form ${v.id ? `data-id="${Number(v.id)}"` : `data-temp-id="${tempId}"`} class="fields fields--two">
+      <input type="hidden" name="product_type" value="finished_product">
+      <input type="hidden" name="index" value="${Number(v.index ?? index)}">
+      <label class="field">Название варианта<input class="field__input" name="variant_name" required maxlength="100" value="${esc(v.variant_name ?? 'Стандарт')}"></label>
+      <label class="field">Цена, €<input class="field__input" name="price" type="number" min="0" step="0.01" required value="${esc(v.price ?? '')}"></label>
+      <label class="field">Артикул<input class="field__input" name="sku" maxlength="100" value="${esc(v.sku ?? '')}"></label>
+      <label><input type="checkbox" name="is_active" ${v.is_active !== false ? 'checked' : ''}> На сайте</label>
+      <button type="button" class="btn btn--ghost btn--small" ${v.id ? `data-variant-remove="${Number(v.id)}"` : 'data-remove-new-row'}>Удалить вариант</button>
+    </form>`;
   const diam = v.diameter_mm != null ? v.diameter_mm : '';
   const name = v.variant_name || (diam ? `${diam} мм` : '');
 

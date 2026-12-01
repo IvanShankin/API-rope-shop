@@ -229,3 +229,222 @@
   .skeleton--heading { width: 72%; height: 24px; }
   .skeleton-table { gap: 14px 16px; }
 }
+
+/* Парусник вместо верёвки: полоса между первым экраном и «О нас» с заголовком блока.
+   js/sail-pass.js по прокрутке двигает парусник (--sail-x), кренит его по скорости
+   (--sail-tilt), усиливает брызги (--sail-speed) и по одной поднимает буквы заголовка
+   за кормой (.sail-pass__char.is-in). Без JS или при «уменьшении движения» всё стоит. */
+.sail-pass {
+  position: relative;
+  height: clamp(220px, 26vw, 380px);
+  margin: clamp(24px, 3vw, 56px) 0 0;
+  overflow: hidden;
+  overflow: clip;
+}
+
+.sail-pass__title {
+  /* низ строки — линия воды: парусник идёт по ней, буквы всплывают из-под неё */
+  position: absolute;
+  top: 66%;
+  left: 50%;
+  z-index: 1;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  translate: -50% -50%;
+  text-align: center;
+}
+
+/* носитель: едет по горизонтали, внутри — корпус, волна и брызги */
+.sail-pass__bob {
+  position: absolute;
+  /* --sail-water (от низа полосы до низа строки) считает JS; под днищем в картинке ~3% пустоты, поэтому опускаем её на 8px, чтобы киль лёг на воду */
+  bottom: calc(var(--sail-water, 22%) - 8px);
+  left: 0;
+  z-index: 2;
+  height: 70%;
+  aspect-ratio: 1;
+  pointer-events: none;
+  user-select: none;
+  /* стоит у левого края, не закрывая заголовок */
+  transform: translate3d(clamp(8px, 4vw, 64px), 0, 0);
+}
+
+.sail-pass--moving .sail-pass__bob {
+  transform: translate3d(var(--sail-x, -100%), 0, 0);
+  will-change: transform;
+}
+
+.sail-pass__boat {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: saturate(0.72) brightness(0.9);
+  transform: rotate(var(--sail-tilt, 0deg));
+  transform-origin: 50% 92%;
+}
+
+/* килевая качка: нос то взлетает на гребень, то зарывается */
+.sail-pass--moving .sail-pass__boat {
+  animation: sail-pass-pitch 1.9s ease-in-out infinite;
+}
+
+@keyframes sail-pass-pitch {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  22% { translate: 0 -9px; rotate: -3.2deg; }
+  48% { translate: 0 3px; rotate: 1.4deg; }
+  72% { translate: 0 -5px; rotate: 2.6deg; }
+}
+
+/* волна под корпусом: два слоя бегут назад с разной скоростью */
+.sail-pass__wave {
+  position: absolute;
+  left: -14%;
+  bottom: -2%;
+  width: 128%;
+  height: 9%;
+  opacity: 0.85;
+  /* растворяем края волны и по бокам, и книзу — без жёсткой полосы */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 25%, #000 80%, transparent), linear-gradient(180deg, #000 45%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 25%, #000 80%, transparent), linear-gradient(180deg, #000 45%, transparent);
+  mask-composite: intersect;
+}
+
+.sail-pass__wave::before,
+.sail-pass__wave::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat-x;
+  background-size: 64px 100%;
+}
+
+.sail-pass__wave::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 24' preserveAspectRatio='none'%3E%3Cpath d='M0 14C8 6 16 6 24 12S40 20 48 12 60 6 64 10V24H0Z' fill='%234A7FA7' fill-opacity='.35'/%3E%3Cpath d='M0 14C8 6 16 6 24 12S40 20 48 12 60 6 64 10' fill='none' stroke='%23B3CFE5' stroke-width='1.6' stroke-opacity='.85'/%3E%3C/svg%3E");
+}
+
+.sail-pass__wave::after {
+  top: 30%;
+  background-size: 92px 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 24' preserveAspectRatio='none'%3E%3Cpath d='M0 10C10 2 22 2 32 10S54 18 64 10V24H0Z' fill='%231A3D63' fill-opacity='.45'/%3E%3Cpath d='M0 10C10 2 22 2 32 10S54 18 64 10' fill='none' stroke='%23FFFFFF' stroke-width='1.2' stroke-opacity='.5'/%3E%3C/svg%3E");
+}
+
+.sail-pass--moving .sail-pass__wave::before {
+  animation: sail-pass-wave 0.9s linear infinite;
+}
+
+.sail-pass--moving .sail-pass__wave::after {
+  animation: sail-pass-wave-far 1.5s linear infinite;
+}
+
+@keyframes sail-pass-wave {
+  from { background-position-x: 0; }
+  to { background-position-x: -64px; }
+}
+
+@keyframes sail-pass-wave-far {
+  from { background-position-x: 0; }
+  to { background-position-x: -92px; }
+}
+
+/* брызги у носа: чем быстрее крутят страницу, тем их больше */
+.sail-pass__spray {
+  position: absolute;
+  right: 2%;
+  bottom: 2%;
+  width: 22%;
+  height: 22%;
+  opacity: calc(0.15 + var(--sail-speed, 0) * 0.85);
+  transform: scale(calc(0.6 + var(--sail-speed, 0) * 0.7));
+  transform-origin: 30% 100%;
+  background:
+    radial-gradient(circle at 20% 80%, rgba(255, 255, 255, 0.95) 0 2.5px, transparent 3.5px),
+    radial-gradient(circle at 45% 55%, rgba(220, 236, 248, 0.9) 0 2px, transparent 3px),
+    radial-gradient(circle at 70% 70%, rgba(255, 255, 255, 0.85) 0 1.8px, transparent 2.8px),
+    radial-gradient(circle at 35% 30%, rgba(179, 207, 229, 0.85) 0 1.6px, transparent 2.6px),
+    radial-gradient(circle at 80% 40%, rgba(255, 255, 255, 0.7) 0 1.4px, transparent 2.4px),
+    radial-gradient(ellipse 60% 40% at 25% 95%, rgba(179, 207, 229, 0.55), transparent 70%);
+}
+
+.sail-pass--moving .sail-pass__spray {
+  animation: sail-pass-spray 0.55s ease-out infinite;
+}
+
+@keyframes sail-pass-spray {
+  0% { translate: -6px 6px; filter: blur(0); }
+  100% { translate: 8px -10px; filter: blur(1px); }
+}
+
+/* Буквы: настоящий <h2> остаётся для поиска и экранных дикторов, но становится прозрачным,
+   а видимый текст рисует слой .sail-pass__letters с той же типографикой и положением. */
+.sail-pass--letters .sail-pass__title:not(.sail-pass__letters) {
+  color: transparent;
+}
+
+.sail-pass__letters {
+  pointer-events: none;
+  user-select: none;
+}
+
+.sail-pass__word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.sail-pass__char {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(0.45em) rotate(6deg);
+  filter: blur(6px);
+  transition:
+    opacity 0.5s ease-out,
+    transform 0.7s cubic-bezier(0.2, 1.4, 0.4, 1),
+    filter 0.5s ease-out;
+}
+
+.sail-pass__char.is-in {
+  opacity: 1;
+  transform: none;
+  filter: none;
+  animation: sail-pass-glint 0.9s ease-out;
+}
+
+/* короткий блик, как брызги, когда буква выныривает */
+@keyframes sail-pass-glint {
+  0% { text-shadow: 0 0 0 rgba(179, 207, 229, 0); }
+  30% { text-shadow: 0 0 18px rgba(179, 207, 229, 0.9), 0 0 4px #fff; }
+  100% { text-shadow: 0 0 0 rgba(179, 207, 229, 0); }
+}
+
+/* блок «О нас» начинается сразу под полосой с заголовком */
+.sail-pass + .container > .about {
+  margin-top: clamp(16px, 2vw, 32px);
+}
+
+@media (max-width: 767px) {
+  .sail-pass {
+    height: 210px;
+  }
+
+  /* на узком экране неподвижный парусник закрыл бы заголовок */
+  .sail-pass:not(.sail-pass--moving) .sail-pass__bob {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sail-pass__char,
+  .sail-pass__char.is-in {
+    opacity: 1;
+    transform: none;
+    filter: none;
+    transition: none;
+    animation: none;
+  }
+
+  .sail-pass__spray {
+    display: none;
+  }
+}

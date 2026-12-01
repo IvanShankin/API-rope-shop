@@ -1,18 +1,18 @@
-import {AdminSettingsController} from './AdminSettingsController.js?v=20261106.1';
-import {AdminContactsController} from './AdminContactsController.js?v=20261106.1';
-import {AdminReviewsController} from './AdminReviewsController.js?v=20261106.1';
-import { BaseController } from './BaseController.js?v=20261106.1';
-import { AuthModel } from '../models/AuthModel.js?v=20261106.1';
-import { authApi } from '../api/authApi.js?v=20261106.1';
-import { AdminView } from '../views/admin/AdminView.js?v=20261106.1';
-import { quoteApi } from '../api/quoteApi.js?v=20261106.1';
-import { AdminNotificationView as NotificationView } from '../views/admin/AdminNotificationView.js?v=20261106.1';
-import { AdminProductsController } from './AdminProductsController.js?v=20261106.1';
-import { AdminContentController } from './AdminContentController.js?v=20261106.1';
-import { AdminColorsController } from './AdminColorsController.js?v=20261106.1';
-import { AdminConfigController } from './AdminConfigController.js?v=20261106.1';
-import { AdminRequestModel } from '../models/AdminRequestModel.js?v=20261106.1';
-import { AdminNavigation } from '../core/AdminNavigation.js?v=20261106.1';
+import {AdminSettingsController} from './AdminSettingsController.js';
+import {AdminContactsController} from './AdminContactsController.js';
+import {AdminReviewsController} from './AdminReviewsController.js';
+import { BaseController } from './BaseController.js';
+import { AuthModel } from '../models/AuthModel.js';
+import { authApi } from '../api/authApi.js';
+import { AdminView } from '../views/admin/AdminView.js';
+import { quoteApi } from '../api/quoteApi.js';
+import { AdminNotificationView as NotificationView } from '../views/admin/AdminNotificationView.js';
+import { AdminProductsController } from './AdminProductsController.js';
+import { AdminContentController } from './AdminContentController.js';
+import { AdminColorsController } from './AdminColorsController.js';
+import { AdminConfigController } from './AdminConfigController.js';
+import { AdminRequestModel } from '../models/AdminRequestModel.js';
+import { AdminNavigation } from '../core/AdminNavigation.js';
 
 export class AdminController extends BaseController {
   constructor() {
@@ -37,7 +37,7 @@ export class AdminController extends BaseController {
       const user = await this.authModel.checkSession();
       if (!user || user.role !== 'admin') {
         authApi.clearSession();
-        window.location.replace('/login/');
+        window.location.replace(`/login/?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`);
         return;
       }
 
@@ -99,10 +99,21 @@ export class AdminController extends BaseController {
     this.view.initTabs(tabName => this.navigation.go(this.navigation.routeFor(tabName)));
     this.navigation.start();
 
+    // 401 от сервера (токен устарел и обновить его не удалось): сразу отправляем на страницу входа,
+    // а после входа возвращаем в тот же раздел панели (?next=…).
+    window.addEventListener('rope:session-expired', () => {
+      if (this.leaving) return;
+      this.leaving = true;
+      authApi.clearSession();
+      const next = encodeURIComponent(location.pathname + location.search + location.hash);
+      window.location.replace(`/login/?next=${next}`);
+    }, { signal: this.events.signal });
+
     // Навешиваем обработчик выхода из системы
     if (this.view.logoutBtn) {
       this.view.logoutBtn.addEventListener('click', async (e) => {
         e.preventDefault();
+        this.leaving = true;
         try { await this.authModel.logout(); }
         catch (err) { console.warn('Не удалось завершить сессию на сервере:', err); }
         finally { window.location.replace('/login/'); }

@@ -1,4 +1,4 @@
-import { BaseModel } from './BaseModel.js?v=20261106.1';
+import { BaseModel } from './BaseModel.js';
 
 /**
  * Модель каталога канатов
@@ -29,6 +29,7 @@ export class CatalogModel extends BaseModel {
       if (this.activeFilterGroupId && Number(product.material_group_id) !== this.activeFilterGroupId) {
         return false;
       }
+      if (product.product_type === 'finished_product' && (this.filters.construction || this.filters.diameter || this.filters.configurator)) return false;
       if (this.filters.construction && product.construction_type !== this.filters.construction) return false;
       if (this.filters.diameter && !(product.variants || []).some(v => v.is_active !== false && Number(v.diameter_mm) === Number(this.filters.diameter))) return false;
       if (this.filters.configurator && (product.has_configurator === false || !(product.variants || []).some(v => v.is_active !== false))) return false;
@@ -47,7 +48,7 @@ export class CatalogModel extends BaseModel {
   }
 
   getFilterOptions() {
-    const products = this.products.filter(p => !this.activeFilterGroupId || Number(p.material_group_id) === this.activeFilterGroupId);
+    const products = this.products.filter(p => p.product_type !== 'finished_product' && (!this.activeFilterGroupId || Number(p.material_group_id) === this.activeFilterGroupId));
     return {
       constructions: [...new Set(products.map(p => p.construction_type).filter(Boolean))],
       diameters: [...new Set(products.flatMap(p => p.variants || []).filter(v => v.is_active !== false).map(v => Number(v.diameter_mm)).filter(n => Number.isFinite(n) && n > 0))].sort((a, b) => a - b),

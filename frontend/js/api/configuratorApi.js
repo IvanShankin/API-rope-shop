@@ -1,6 +1,6 @@
-import { apiClient } from './apiClient.js?v=20261106.1';
-import { apiLocale } from '../i18n/locale.js?v=20261106.1';
-import { normalizeProduct } from './productAdapter.js?v=20261106.1';
+import { apiClient } from './apiClient.js';
+import { apiLocale } from '../i18n/locale.js';
+import { normalizeProduct } from './productAdapter.js';
 
 let sharedData = null;
 export const configuratorApi = {

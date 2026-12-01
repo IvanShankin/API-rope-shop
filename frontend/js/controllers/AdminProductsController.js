@@ -1,9 +1,9 @@
-import { adminProductsApi as api } from '../api/adminProductsApi.js?v=20261106.1';
-import { AdminProductsView } from '../views/admin/AdminProductsView.js?v=20261106.1';
-import { AdminProductModel } from '../models/AdminProductModel.js?v=20261106.1';
-import { adminColorsApi as colorsApi } from '../api/adminColorsApi.js?v=20261106.1';
-import { AdminColorModel } from '../models/AdminColorModel.js?v=20261106.1';
-import { adminConfigApi as spliceApi } from '../api/adminConfigApi.js?v=20261106.1';
+import { adminProductsApi as api } from '../api/adminProductsApi.js';
+import { AdminProductsView } from '../views/admin/AdminProductsView.js';
+import { AdminProductModel } from '../models/AdminProductModel.js';
+import { adminColorsApi as colorsApi } from '../api/adminColorsApi.js';
+import { AdminColorModel } from '../models/AdminColorModel.js';
+import { adminConfigApi as spliceApi } from '../api/adminConfigApi.js';
 
 export class AdminProductsController {
   constructor(root) {
@@ -13,7 +13,7 @@ export class AdminProductsController {
     this.ready = false;
     this.product = null;
     this.view.bind({
-      refresh: () => this.load(), select: id => this.select(id), save: () => this.save(), create: async () => {
+      refresh: () => this.load(), select: id => this.select(id), save: () => this.save(), create: async type => {
         if (!this.ready || this.busy || !this.view.allowDiscard()) return;
         this.lock(true);
         try {
@@ -22,8 +22,9 @@ export class AdminProductsController {
           this.uncertain = false;
           this.view.spliceLinks = [];
           this.view.setSelection(null);
-          this.view.renderProduct(null, this.groups, this.materials);
-          this.view.message('Заполните данные нового каната.');
+          this.view.renderProduct(null, this.groups, this.materials, type);
+          this.view.message('Заполните данные нового товара.');
+          this.view.revealEditor();
           this.root.dispatchEvent(new CustomEvent('admin:product-new', { bubbles:true }));
         } catch { this.view.message('Не удалось загрузить материалы и цвета. Нажмите «Обновить».', 'error'); }
         finally { this.lock(false); }
@@ -75,7 +76,7 @@ export class AdminProductsController {
       this.uncertain = false;
       this.view.renderList(products);
       this.view.clear();
-      this.view.message(products.length ? 'Выберите канат или добавьте новый.' : 'Канатов пока нет. Добавьте первый.');
+      this.view.message(products.length ? 'Выберите товар или добавьте новый.' : 'Товаров пока нет. Добавьте первый.');
     } catch { this.view.message('Не удалось загрузить каталог. Нажмите «Обновить».', 'error'); }
     finally { this.lock(false); }
   }
@@ -85,7 +86,8 @@ export class AdminProductsController {
     if (!id) { this.product = null; this.view.clear(); return; }
     this.lock(true);
     try {
-      const [product, links] = await Promise.all([api.detail(id), spliceApi.links(id), this.refreshReferences()]);
+      const [product] = await Promise.all([api.detail(id), this.refreshReferences()]);
+      const links = product.product_type === 'finished_product' ? [] : await spliceApi.links(id);
       if(!Array.isArray(links))throw new Error('Не удалось загрузить заделки');
       this.view.spliceLinks = links;
       this.product = product;
@@ -94,13 +96,13 @@ export class AdminProductsController {
       this.view.message('Измените поля и нажмите «Сохранить изменения».');
     } catch {
       this.view.setSelection(this.product?.product_id);
-      this.view.message('Не удалось открыть канат. Обновите список и попробуйте снова.', 'error');
+      this.view.message('Не удалось открыть товар. Обновите список и попробуйте снова.', 'error');
     }
     finally { this.lock(false); }
   }
   async save() {
     if (this.busy) return;
-    if (this.uncertain) { this.view.message('Не понятно, сохранилось ли. Обновите список и проверьте канат.', 'warning'); return; }
+    if (this.uncertain) { this.view.message('Не понятно, сохранилось ли. Обновите список и проверьте товар.', 'warning'); return; }
     const forms = [...this.root.querySelectorAll('[data-product-editor] form')];
     const colorsForm = forms.find(form => form.matches('[data-product-colors-form]'));
     const selected = colorsForm ? Object.entries(this.view.readForm(colorsForm))
@@ -175,9 +177,9 @@ export class AdminProductsController {
         container.insertAdjacentHTML('beforeend', this.view.variantRow(null, container.querySelectorAll('[data-variant-form]').length));
         const form = container.lastElementChild;
         this.view.baselines.set(this.view.formKey(form), JSON.stringify(this.view.readForm(form)));
-        this.view.message('Диаметр сохранён. Можно добавить следующий.', 'success');
+        this.view.message('Вариант сохранён. Можно добавить следующий.', 'success');
       }
-      if (newProduct) {
+      if (newProduct && detail.product_type !== 'finished_product') {
         this.product = null; this.uncertain = false; this.view.spliceLinks = [];
         this.view.setSelection(null); this.view.renderProduct(null, this.groups, this.materials);
         this.view.message('Канат сохранён. Откройте его в списке, чтобы добавить фото и диаметры.', 'success');
@@ -191,7 +193,7 @@ export class AdminProductsController {
     if (this.busy || !this.product) return;
     if (this.view.hasChanges()) { this.view.message('Сначала сохраните изменения в полях, затем измените фотографии.', 'warning'); return; }
     if (action === 'upload' && (!file || file.size > 10 * 1024 * 1024)) { this.view.message('Выберите изображение размером до 10 МБ.', 'warning'); return; }
-    if (action === 'remove' && !window.confirm('Удалить фотографию каната?')) return;
+    if (action === 'remove' && !window.confirm('Удалить фотографию товара?')) return;
     this.lock(true);
     try {
       if (action === 'upload') await api.upload(this.product.product_id, file);
@@ -201,13 +203,13 @@ export class AdminProductsController {
       this.view.renderProduct(this.product, this.groups, this.materials);
       this.root.querySelector('[data-product-photos]').open = true;
       this.view.message('Фотографии сохранены. Обновите каталог, чтобы увидеть результат.', 'success');
-    } catch { this.view.message('Фото не изменилось. Обновите канат и попробуйте снова.', 'error'); }
+    } catch { this.view.message('Фото не изменилось. Обновите товар и попробуйте снова.', 'error'); }
     finally { this.lock(false); }
   }
   async remove(variantId) {
     if (this.busy || !this.product || !this.view.allowDiscard()) return;
     const productId = this.product.product_id;
-    if (!window.confirm(variantId ? `Удалить диаметр #${variantId}? Отменить нельзя.` : `Удалить канат #${productId}? Отменить нельзя — удалить не получится, если канат уже в заказах.`)) return;
+    if (!window.confirm(variantId ? `Удалить вариант #${variantId}? Отменить нельзя.` : `Удалить товар #${productId}? Отменить нельзя — удалить не получится, если товар уже в заказах.`)) return;
     this.lock(true); let committed = false;
     try {
       if (variantId) await api.removeVariant(variantId); else await api.removeProduct(productId);
@@ -215,7 +217,7 @@ export class AdminProductsController {
       if (!variantId) { this.product = null; this.view.clear(); }
       const products = await api.list(); this.view.renderList(products);
       if (variantId) { this.product = await api.detail(productId); this.view.renderProduct(this.product, this.groups, this.materials); this.view.setSelection(productId); }
-      this.view.message(variantId ? 'Диаметр удалён.' : 'Канат удалён.', 'success');
+      this.view.message(variantId ? 'Вариант удалён.' : 'Товар удалён.', 'success');
     } catch { this.view.message(`${committed ? 'Удалено, но форму обновить не удалось.' : 'Удалить не получилось.'} Обновите список. Если запись используется, отключите её: снимите «Показывать в каталоге».`, 'error'); }
     finally { this.lock(false); }
   }

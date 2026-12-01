@@ -1,6 +1,6 @@
-import {contactsApi as api} from '../../api/contactsApi.js?v=20261106.1';
-import {contactLinks} from '../../models/ContactsModel.js?v=20261106.1';
-import {translate as t} from '../../i18n/translate.js?v=20261106.1';
+import {contactsApi as api} from '../../api/contactsApi.js';
+import {contactLinks,SOCIALS,SOCIAL_LABELS} from '../../models/ContactsModel.js';
+import {translate as t} from '../../i18n/translate.js';
 export function renderContacts(data,root=document){
   const links=contactLinks(data);
   for(const kind of ['phone','email'])for(const el of root.querySelectorAll(`[data-site-contact="${kind}"]`)){
@@ -9,6 +9,13 @@ export function renderContacts(data,root=document){
     if(links[kind]){el.setAttribute('href',links[kind]);el.removeAttribute('aria-disabled');el.removeAttribute('title');}
     else el.removeAttribute('href');
   }
+  // Соцсети: пустые в настройках — прячем пункт целиком, колонку «Социальные сети» — если пусто всё.
+  for(const el of root.querySelectorAll('[data-site-social]')){
+    const href=links[el.dataset.siteSocial];const item=el.closest('li')||el;item.hidden=!href;
+    if(href){el.setAttribute('href',href);el.target='_blank';el.rel='noopener noreferrer';el.removeAttribute('aria-disabled');el.removeAttribute('title');el.removeAttribute('role');}
+    else el.removeAttribute('href');
+  }
+  for(const list of root.querySelectorAll('.footer__socials')){const column=list.closest('.footer__column')||list;column.hidden=![...list.querySelectorAll('[data-site-social]')].some(el=>el.hasAttribute('href'));}
   for(const el of root.querySelectorAll('[data-site-contact="message"]')){el.textContent=data.message||'';el.hidden=!data.message;el.setAttribute('data-no-translate','');}
   for(const el of root.querySelectorAll('[data-site-contact="name"]')){el.textContent=data.name||'';el.hidden=!data.name;el.setAttribute('data-no-translate','');}
 }
@@ -17,6 +24,13 @@ export function initContacts(){
   document.querySelectorAll('a[href^="tel:"],a[href^="mailto:"]').forEach(el=>{
     el.dataset.siteContact=el.getAttribute('href').startsWith('tel:')?'phone':'email';el.hidden=true;el.removeAttribute('href');
   });
+  // Ссылки на соцсети в подвале узнаём по подписи (Telegram, WhatsApp) или aria-label иконки.
+  const byLabel=Object.fromEntries(SOCIALS.map(kind=>[SOCIAL_LABELS[kind].toLowerCase(),kind]));
+  document.querySelectorAll('footer a, .footer a').forEach(el=>{
+    const kind=byLabel[(el.getAttribute('aria-label')||el.textContent||'').trim().toLowerCase()];
+    if(!kind||el.dataset.siteSocial)return;el.dataset.siteSocial=kind;(el.closest('li')||el).hidden=true;el.removeAttribute('href');
+  });
+  document.querySelectorAll('.footer__socials').forEach(list=>{(list.closest('.footer__column')||list).hidden=true;});
   const footer=document.querySelector('.footer__title')?.closest('.footer')||document.querySelector('footer');
   const mail=document.querySelector('.footer [data-site-contact="email"]');
   const target=mail?.closest('.footer__col')||mail?.closest('ul')?.parentElement||footer;

@@ -21,10 +21,10 @@ const mod=require('./frontend-module.cjs');
 
   const {contactsApi}=await mod('api/contactsApi.js');
   apiClient.get=async(endpoint,options={})=>{assert.equal(endpoint,'/settings/public');assert.ok(!options.requiresAuth,'Public contacts must not call protected routes');return {company_name:'Company',contact_email:'company@example.test',contact_phone:'+491234567',site_url:null};};
-  assert.deepEqual(await contactsApi.get(),{email:'company@example.test',phone:'+491234567'});
+  assert.deepEqual(await contactsApi.get(),{email:'company@example.test',phone:'+491234567',telegram:'',whatsapp:'',instagram:'',facebook:'',youtube:'',tik_tok:''});
   apiClient.get=async endpoint=>{assert.equal(endpoint,'/settings');return {company_name:'Company',contact_email:'company@example.test',contact_phone:'+491234567'};};
   assert.equal((await contactsApi.getAdmin()).name,'Company');
-  apiClient.patch=async(endpoint,data)=>{assert.equal(endpoint,'/settings');assert.deepEqual(Object.keys(data).sort(),['company_name','contact_email','contact_phone']);return data;};
+  apiClient.patch=async(endpoint,data)=>{assert.equal(endpoint,'/settings');assert.deepEqual(Object.keys(data).sort(),['company_name','contact_email','contact_facebook','contact_instagram','contact_phone','contact_telegram','contact_tik_tok','contact_whatsapp','contact_youtube']);return data;};
   await contactsApi.save({name:'Company',email:'company@example.test',phone:null,message:'not part of settings'});
 
   const {adminConfigApi}=await mod('api/adminConfigApi.js');

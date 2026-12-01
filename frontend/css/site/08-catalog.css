@@ -102,6 +102,7 @@
 .configurator[data-load-state="loading"] .configurator__layout { visibility: hidden; }
 .products__items { display: grid; gap: 64px; min-width: 0; }
 .product--api .product__info { min-width: 0; }
+.product--api .product__info:only-child { grid-column: 1 / -1; width: 100%; }
 .product--api .product__table-wrap { max-width: 100%; overflow: auto; margin: 24px 0; }
 .catalog {
   margin: var(--margin-block) 0;

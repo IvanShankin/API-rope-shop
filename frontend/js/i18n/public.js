@@ -1,6 +1,7 @@
-import { getLanguage, languages } from './locale.js?v=20261106.1';
-import { translate } from './translate.js?v=20261106.1';
-import '../seo/public.js?v=20261106.1';
+import { getLanguage, languages } from './locale.js';
+import { translate } from './translate.js';
+import { enhanceLangMenus } from '../ui/lang-menu.js';
+import '../seo/public.js';
 
 // Public pages only. Admin keeps its own Russian interface.
 export function initPublicLanguage() {
@@ -28,11 +29,13 @@ export function initPublicLanguage() {
   },true);
   let dirty = false;
   document.addEventListener('input', event => { if(event.target.closest('form')) dirty = true; });
+  // В разметке страниц есть не все языки (RU, FR): недостающие ссылки добавляем здесь.
   document.querySelectorAll('.lang').forEach(list => {
-    if (!list.querySelector('[data-lang="ru"]')) {
+    for (const code of languages) {
+      if (list.querySelector(`[data-lang="${code}"]`)) continue;
       const item = document.createElement('li');item.className='lang__item';
-      item.innerHTML='<a class="lang__link" href="?lang=ru" hreflang="ru" lang="ru" data-lang="ru">RU</a>';
-      list.prepend(item);
+      item.innerHTML=`<a class="lang__link" href="?lang=${code}" hreflang="${code}" lang="${code}" data-lang="${code}">${code.toUpperCase()}</a>`;
+      list.append(item);
     }
   });
   document.querySelectorAll('[data-lang]').forEach(link => {
@@ -49,6 +52,7 @@ export function initPublicLanguage() {
       // Persist only after the new page opens. Cancelling beforeunload must not change the preference.
     });
   });
+  enhanceLangMenus(language);
   const blocked = 'script,style,[data-no-translate],[translate="no"]';
   const attributes = ['aria-label','placeholder','title','alt'];
   const visit = node => {
@@ -69,7 +73,7 @@ export function initPublicLanguage() {
       const href=node.getAttribute('href');
       if(href && !href.startsWith('#')) {
         const url=new URL(href,location.href);
-        if(url.origin===location.origin && /^\/(?:$|(?:catalog|category|configurator|b2b|b2c|legal)\/$)/.test(url.pathname)) {
+        if(url.origin===location.origin && /^\/(?:$|(?:catalog|category|configurator|b2b|b2c|legal|charity)\/$)/.test(url.pathname)) {
           if(language==='de') url.searchParams.delete('lang'); else url.searchParams.set('lang',language);
           const next=url.pathname+url.search+url.hash;
           if(href!==next) node.setAttribute('href',next);

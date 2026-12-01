@@ -1,4 +1,8 @@
 // Приводит товар из /products и /configurators к полям, которые ждут виды.
+export function isCatalogProduct(product) {
+  return product.product_type === 'finished_product' || (product.product_type === 'rope' && product.price_unit === 'meter');
+}
+
 export function normalizeVariant(variant) {
   return { ...variant,
     diameter_mm: variant.size_value ?? variant.diameter_mm,

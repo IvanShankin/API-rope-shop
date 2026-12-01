@@ -1,0 +1,21 @@
+# Без кеша для страниц, скриптов и стилей: браузер каждый раз сверяет файл с сервером
+# (если файл не менялся, сервер отвечает 304 и ничего не перекачивается).
+# Картинки и шрифты можно кешировать — они меняются редко.
+
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html?|js|mjs|css|json|xml|txt)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+    Header unset Expires
+  </FilesMatch>
+  <FilesMatch "\.(png|jpe?g|webp|avif|gif|svg|ico|woff2?)$">
+    Header set Cache-Control "public, max-age=604800"
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/html "access plus 0 seconds"
+  ExpiresByType text/css "access plus 0 seconds"
+  ExpiresByType application/javascript "access plus 0 seconds"
+  ExpiresByType text/javascript "access plus 0 seconds"
+</IfModule>

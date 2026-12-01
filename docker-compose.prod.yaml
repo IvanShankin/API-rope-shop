@@ -1,8 +1,6 @@
 services:
   backend_rope_shopo:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    image: ghcr.io/ivanshankin/api_rope_shop-backend:${IMAGE_TAG:-latest}
     container_name: backend_rope_shopo
     command: >
       sh -c "alembic upgrade head &&
@@ -18,7 +16,6 @@ services:
       REDIS_HOST: redis
     volumes:
       - ./media:/app/media
-      - ./backend/tests:/app/tests:ro
     depends_on:
       postgres:
         condition: service_healthy

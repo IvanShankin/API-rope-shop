@@ -139,6 +139,45 @@
   color: var(--color-text-muted);
 }
 
+/* подпись студии-разработчика: логотип + словесный знак по центру нижней строки */
+.footer__studio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+
+.footer__studio-logo {
+  width: auto;
+  height: 28px;
+}
+
+.footer__studio-name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: var(--color-snow);
+  transition: opacity 0.3s;
+}
+
+/* оранжевый взят с молнии логотипа: в палитре сайта оранжевой переменной нет */
+.footer__studio-accent {
+  color: #ff4622;
+}
+
+/* на случай превращения плашки в ссылку на сайт студии */
+a.footer__studio:hover .footer__studio-name {
+  opacity: 0.75;
+}
+
+a.footer__studio:focus-visible {
+  outline: 2px solid var(--color-mist);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
 /* кнопка «наверх» */
 .to-top {
   position: fixed;

@@ -1,9 +1,12 @@
-import { loadErrorMessage } from '../ui/load-state.js?v=20261106.1';
-import { configuratorApi } from '../api/configuratorApi.js?v=20261106.1';
-import { quoteApi } from '../api/quoteApi.js?v=20261106.1';
-import { QuoteCalculator } from '../api/quoteCalculator.js?v=20261106.1';
-import { ServiceConfiguratorModel } from '../models/ServiceConfiguratorModel.js?v=20261106.1';
-import { ServiceConfiguratorView } from '../views/configurator/ServiceConfiguratorView.js?v=20261106.1';
+import { loadErrorMessage } from '../ui/load-state.js';
+import { configuratorApi } from '../api/configuratorApi.js';
+import { quoteApi } from '../api/quoteApi.js';
+import { QuoteCalculator, submitErrorMessage } from '../api/quoteCalculator.js';
+import { ServiceConfiguratorModel } from '../models/ServiceConfiguratorModel.js';
+import { ServiceConfiguratorView } from '../views/configurator/ServiceConfiguratorView.js';
+import { NotificationView } from '../views/common/NotificationView.js';
+import { trackingPath } from '../utils/tracking.js';
+import { translate as t } from '../i18n/translate.js';
 
 class ServiceController {
   constructor(root) {
@@ -48,16 +51,29 @@ class ServiceController {
     if (this.busy || this.sent || this.loading || this.destroyed) return;
     this.busy = true;
     this.view.setBusy(true);
-    this.view.result('');
     try {
       const response = await quoteApi.createQuoteRequest(this.model.payload(customer));
       this.sent = true;
-      this.view.result(response?.request_number
-        ? `Заявка ${response.request_number} принята. Сумма сервера: ${response.total_price} ${response.currency}. Стоимость и срок подтвердит менеджер.`
-        : 'Сервер обработал запрос, но не вернул номер. Уточните результат у менеджера перед повторной отправкой.');
-      this.view.tracking(response);
+      if (response?.request_number) {
+        const message = [
+          response.total_price != null ? t(`Сумма в ответе сервера: ${response.total_price} ${response.currency || 'EUR'}.`) : '',
+          t('Окончательную стоимость и срок подтвердит менеджер.'),
+        ].filter(Boolean).join('\n');
+        NotificationView.bar({
+          type: 'success',
+          title: `${t('Заявка принята! Номер:')} ${response.request_number}`,
+          message,
+          link: { href: trackingPath(response), label: t('Посмотреть заявку') },
+        });
+      } else {
+        NotificationView.bar({
+          type: 'error',
+          title: t('Не удалось отправить заявку'),
+          message: t('Сервер обработал запрос, но не вернул номер. Уточните результат у менеджера перед повторной отправкой.'),
+        });
+      }
     } catch (error) {
-      this.view.result(`${error.message}. При потере связи заявка могла сохраниться — уточните результат перед повторной отправкой.`);
+      NotificationView.bar({ type: 'error', title: t('Не удалось отправить заявку'), message: t(submitErrorMessage(error)) });
     } finally { this.busy = false; this.view.setBusy(false, this.sent); }
   }
   destroy() { this.destroyed = true; this.calculator.cancel(); this.view.destroy(); }

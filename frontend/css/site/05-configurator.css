@@ -1212,20 +1212,3 @@
 }
 
 
-/* Итог отправки заявки (раньше были инлайн-стили со слабым контрастом). */
-.summary__result {
-  display: block;
-  margin-top: 12px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.summary__result--ok {
-  color: #1d6b34;
-}
-
-.summary__result--error {
-  color: #b42318;
-  font-size: 14px;
-  font-weight: 500;
-}

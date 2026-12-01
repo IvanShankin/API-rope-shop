@@ -1,9 +1,14 @@
-import { escapeHtml } from '../../utils/text.js?v=20261106.1';
+import { escapeHtml } from '../../utils/text.js';
+import { translate as t } from '../../i18n/translate.js';
 /**
  * Компонент всплывающих уведомлений (Toast)
  */
 export class NotificationView {
   static container = null;
+  static barContainer = null;
+  static activeBar = null;
+  static barObserver = null;
+  static barOffsetRaf = 0;
 
   static ensureContainer() {
     if (!this.container) {
@@ -71,5 +76,137 @@ export class NotificationView {
 
   static error(title, message) {
     this.show({ title, message, type: 'error', duration: 6000 });
+  }
+
+  /**
+   * Информативная плашка снизу по центру (результат отправки заявки).
+   * link: { href, label }. duration = 0 — без автоскрытия; иначе мс с паузой при hover/focus.
+   */
+  static bar({ type = 'success', title = '', message = '', link = null, duration = 0 }) {
+    if (typeof document === 'undefined' || !document.body) return;
+    this.dismissBar();
+    if (!this.barContainer?.isConnected) {
+      this.barContainer = document.createElement('div');
+      this.barContainer.className = 'notice-bar-container';
+      document.body.append(this.barContainer);
+    }
+
+    const origin = document.activeElement;
+    const bar = document.createElement('div');
+    bar.className = `notice-bar notice-bar--${type}`;
+    const content = document.createElement('div');
+    content.className = 'notice-bar__content';
+    content.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    content.setAttribute('aria-atomic', 'true');
+    if (title) {
+      const heading = document.createElement('strong');
+      heading.className = 'notice-bar__title';
+      heading.textContent = title;
+      content.append(heading);
+    }
+    if (message) {
+      const text = document.createElement('p');
+      text.className = 'notice-bar__message';
+      text.textContent = message;
+      content.append(text);
+    }
+    if (link?.href) {
+      const anchor = document.createElement('a');
+      anchor.className = 'button button--ghost notice-bar__link';
+      anchor.href = link.href;
+      anchor.textContent = link.label || link.href;
+      content.append(anchor);
+    }
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'notice-bar__close';
+    close.setAttribute('aria-label', t('Закрыть уведомление'));
+    close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+    bar.append(content, close);
+    this.barContainer.append(bar);
+
+    let timer;
+    const pause = () => clearTimeout(timer);
+    const onKeydown = (event) => {
+      if (event.key === 'Escape') dismiss();
+    };
+    const onViewport = () => this.requestBarOffset();
+    const dismiss = () => {
+      pause();
+      document.removeEventListener('keydown', onKeydown);
+      window.removeEventListener('resize', onViewport);
+      window.removeEventListener('scroll', onViewport);
+      if (this.barOffsetRaf) {
+        cancelAnimationFrame(this.barOffsetRaf);
+        this.barOffsetRaf = 0;
+      }
+      this.barObserver?.disconnect();
+      this.barObserver = null;
+      const wasFocused = bar.contains(document.activeElement);
+      bar.remove();
+      if (this.activeBar?.element === bar) this.activeBar = null;
+      if (wasFocused && origin?.isConnected && !origin.disabled) origin.focus({ preventScroll: true });
+      if (this.barContainer?.isConnected && !this.barContainer.childElementCount) this.barContainer.remove();
+    };
+    const resume = () => {
+      pause();
+      if (duration > 0 && bar.isConnected && !bar.matches(':hover, :focus-within')) {
+        timer = setTimeout(() => {
+          if (!bar.matches(':hover, :focus-within')) dismiss();
+        }, duration);
+      }
+    };
+    close.addEventListener('click', dismiss);
+    bar.addEventListener('mouseenter', pause);
+    bar.addEventListener('mouseleave', resume);
+    bar.addEventListener('focusin', pause);
+    bar.addEventListener('focusout', () => queueMicrotask(resume));
+    document.addEventListener('keydown', onKeydown);
+    window.addEventListener('resize', onViewport);
+    window.addEventListener('scroll', onViewport, { passive: true });
+    this.barObserver = new MutationObserver(() => this.requestBarOffset());
+    this.barObserver.observe(document.body, { childList: true, subtree: true });
+    this.activeBar = { element: bar, dismiss };
+    this.syncBarOffset();
+    resume();
+  }
+
+  static dismissBar() {
+    this.activeBar?.dismiss?.();
+    this.activeBar = null;
+  }
+
+  static requestBarOffset() {
+    if (this.barOffsetRaf) return;
+    this.barOffsetRaf = requestAnimationFrame(() => {
+      this.barOffsetRaf = 0;
+      this.syncBarOffset();
+    });
+  }
+
+  // Нижний край занят баннером согласия, sticky-итогом конфигуратора и кнопкой «наверх».
+  // Берём фактическую геометрию: sticky-элемент считается только пока реально прилип у низа.
+  static syncBarOffset() {
+    const container = this.barContainer;
+    if (!container?.isConnected) return;
+    const bar = container.querySelector('.notice-bar');
+    if (!bar) return;
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const barRect = bar.getBoundingClientRect();
+    if (!barRect.height) return;
+    const base = 16;
+    const gap = 8;
+    const zoneTop = vh - barRect.height - base;
+    let need = 0;
+    for (const el of document.querySelectorAll('.consent, .configurator__bar, .to-top')) {
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || style.position === 'static') continue;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      if (rect.top >= vh || rect.bottom <= zoneTop) continue;
+      if (rect.right <= barRect.left || rect.left >= barRect.right) continue;
+      need = Math.max(need, vh - rect.top + gap);
+    }
+    container.style.setProperty('--notice-bar-offset', `${Math.max(0, Math.ceil(need - base))}px`);
   }
 }

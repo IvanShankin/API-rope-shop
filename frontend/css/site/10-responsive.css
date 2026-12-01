@@ -345,6 +345,14 @@
     justify-content: space-between;
   }
 
+  .footer__studio {
+    width: 100%;
+  }
+
+  .footer__studio-logo {
+    height: 24px;
+  }
+
   .footer__link--large {
     font-size: 16px;
   }

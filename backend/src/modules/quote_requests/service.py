@@ -727,7 +727,10 @@ class QuoteRequestService:
                 if setting
                 else Decimal("10.00")
             )
-            urgent_surcharge_dec = (Decimal(total_splices) * surcharge_rate_dec).quantize(
+            # Если срочный заказ оформлен без обработки концов (total_splices == 0),
+            # применяем минимальную доплату как за одну единицу срочности (1 * rate).
+            billable_urgent_units = total_splices if total_splices > 0 else 1
+            urgent_surcharge_dec = (Decimal(billable_urgent_units) * surcharge_rate_dec).quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP
             )
 

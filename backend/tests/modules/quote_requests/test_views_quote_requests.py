@@ -14,6 +14,7 @@ from src.modules.quote_requests.models import (
     QuoteRequestStatus,
 )
 from src.modules.quote_requests.models_dto import (
+    QuoteCalculationResponseDTO,
     QuoteRequestCreate,
     QuoteRopeItemCreate,
     QuoteServiceItemCreate,
@@ -506,6 +507,88 @@ class TestsForSuccess:
         # С Decimal subtotal и total_price должны быть строго равны 0.30
         assert dto.subtotal == 0.30
         assert dto.total_price == 0.30
+
+    @pytest.mark.asyncio
+    async def test_urgent_surcharge_without_splices(
+        self,
+        client_for_tests,
+        create_configurator_setting_fixture,
+        create_material_group_fixture,
+        create_color_fixture,
+        create_rope_product_fixture,
+        create_rope_variant_fixture,
+        create_rope_product_color_fixture,
+    ):
+        """Срочный заказ без обработки концов A и B начисляет минимальную доплату (1 * rate) и в /calculate, и при создании заявки."""
+        await create_configurator_setting_fixture(
+            CreateConfiguratorSettingFixtureDTO(
+                min_length_m=1.0,
+                max_length_m=200.0,
+                urgent_surcharge_per_splice=10.0,
+                vat_rate=19.0,
+            )
+        )
+        group = await create_material_group_fixture(CreateMaterialGroupFixtureDTO())
+        color = await create_color_fixture(CreateColorFixtureDTO())
+        product = await create_rope_product_fixture(
+            CreateRopeProductFixtureDTO(material_group_id=group.id, can_be_spliced=True)
+        )
+        await create_rope_variant_fixture(
+            CreateRopeVariantFixtureDTO(product_id=product.product_id, size_value=10.0, price=4.0)
+        )
+        await create_rope_product_color_fixture(
+            CreateRopeProductColorFixtureDTO(product_id=product.product_id, color_id=color.id)
+        )
+
+        # 1. Предварительный расчёт /calculate: 10 м * 4.0 EUR * 2 шт = 80.0 EUR + 10.0 EUR срочность = 90.0 EUR
+        calc_payload = {
+            "configurator_type": "rope_with_splice",
+            "is_urgent": True,
+            "rope_items": [
+                {
+                    "product_id": product.product_id,
+                    "color_id": color.id,
+                    "diameter_mm": 10.0,
+                    "length_m": 10.0,
+                    "quantity": 2,
+                    "end_a_type_id": None,
+                    "end_b_type_id": None,
+                }
+            ],
+        }
+        calc_resp = await client_for_tests.post("/quote_requests/calculate", json=calc_payload)
+        assert calc_resp.status_code == 200
+        calc_dto = QuoteCalculationResponseDTO.model_validate(calc_resp.json())
+        assert calc_dto.is_urgent is True
+        assert calc_dto.subtotal == 80.0
+        assert calc_dto.urgent_surcharge == 10.0
+        assert calc_dto.total_price == 90.0
+
+        # 2. Создание заявки POST /quote_requests: та же доплата за срочность сохраняется в заказе
+        req_body = QuoteRequestCreate(
+            configurator_type=ConfiguratorType.ROPE_WITH_SPLICE,
+            name="Urgent Cut Client",
+            email="urgent-cut@example.com",
+            is_urgent=True,
+            rope_items=[
+                QuoteRopeItemCreate(
+                    product_id=product.product_id,
+                    color_id=color.id,
+                    diameter_mm=10.0,
+                    length_m=10.0,
+                    quantity=2,
+                    end_a_type_id=None,
+                    end_b_type_id=None,
+                )
+            ],
+        )
+        create_resp = await client_for_tests.post("/quote_requests", json=req_body.model_dump())
+        assert create_resp.status_code == 201
+        req_dto = QuoteRequestResponseDTO.model_validate(create_resp.json())
+        assert req_dto.is_urgent is True
+        assert float(req_dto.subtotal) == 80.00
+        assert float(req_dto.urgent_surcharge) == 10.00
+        assert float(req_dto.total_price) == 90.00
 
 
 class TestsForFailures:

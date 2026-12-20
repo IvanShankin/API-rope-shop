@@ -1,2 +1,1 @@
-// Set the confirmed production origin before generating the publication files.
-export const seoConfig = { origin: '', defaultLanguage: 'de', languages: ['de', 'en', 'ru', 'cs', 'fr'] };
+export const seoConfig = { origin: 'https://rope-pro-line.com', defaultLanguage: 'de', languages: ['de', 'en', 'ru', 'cs', 'fr'] };

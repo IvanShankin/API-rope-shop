@@ -27,6 +27,8 @@ export class ConfiguratorView extends BaseView {
     this.selectionValid = false;
     this.isSubmitting = false;
     this.optionSignatures = new Map();
+    this.optionPageSize = 10;
+    this.productsVisibleCount = 0;
     this.dataStatus = 'loading';
     this.setSubmitLoading(false);
 
@@ -288,6 +290,7 @@ export class ConfiguratorView extends BaseView {
   renderOptions(group, name, modifier, options, selectedId) {
     const container = this.$(`[data-cfg-options="${group}"]`);
     if (!container) return;
+    const paged = group === 'products';
     const signature = JSON.stringify(options);
     if (this.optionSignatures.get(group) !== signature) {
       const fragment = document.createDocumentFragment();
@@ -329,10 +332,39 @@ export class ConfiguratorView extends BaseView {
       }
       container.replaceChildren(fragment);
       this.optionSignatures.set(group, signature);
+      if (paged) {
+        this.productsVisibleCount = Math.min(this.optionPageSize, options.length);
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'button button--ghost configurator__more';
+        more.dataset.cfgMore = 'products';
+        more.setAttribute('aria-controls', container.id || (container.id = 'cfg-options-products'));
+        more.innerHTML = 'Показать ещё <span aria-hidden="true">↓</span>';
+        more.addEventListener('click', () => {
+          this.productsVisibleCount += this.optionPageSize;
+          this.updateOptionVisibility(group);
+        });
+        container.append(more);
+      }
     }
-    container.querySelectorAll('input').forEach((input) => {
+    const inputs = [...container.querySelectorAll('input')];
+    inputs.forEach((input) => {
       input.checked = selectedId instanceof Set ? selectedId.has(Number(input.value)) : input.value === String(selectedId);
     });
+    if (paged) {
+      const checkedIndex = inputs.findIndex((input) => input.checked);
+      if (checkedIndex >= this.productsVisibleCount) this.productsVisibleCount = Math.ceil((checkedIndex + 1) / this.optionPageSize) * this.optionPageSize;
+      this.updateOptionVisibility(group);
+    }
+  }
+
+  updateOptionVisibility(group) {
+    const container = this.$(`[data-cfg-options="${group}"]`);
+    if (!container) return;
+    const options = [...container.querySelectorAll('.option')];
+    options.forEach((option, index) => { option.hidden = index >= this.productsVisibleCount; });
+    const more = container.querySelector('[data-cfg-more]');
+    if (more) more.hidden = this.productsVisibleCount >= options.length;
   }
 
   applyColor(element, color) {

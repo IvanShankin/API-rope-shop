@@ -124,6 +124,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.configurator__more {
+  justify-self: center;
+  margin-top: 6px;
+}
+
 .configurator__sub {
   display: flex;
   flex-wrap: wrap;
@@ -1210,5 +1215,4 @@
   margin: 0;
   color: var(--color-text-muted);
 }
-
 

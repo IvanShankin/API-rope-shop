@@ -59,6 +59,7 @@
   max-width: 680px;
 }
 .products--filtered > .catalog-controls { grid-column: 2; }
+.products--filtered > .products__more { grid-column: 2; }
 .products--filtered .product { gap: 32px; }
 @media (min-width: 1025px) and (max-width: 1279px) {
   .products--filtered .product { grid-template-columns: minmax(0, 1fr); }
@@ -73,6 +74,7 @@
   .catalog-filter__check, .catalog-filter__reset { grid-column: 1 / -1; }
   .catalog-filter__empty { min-height: 220px; margin: 24px auto; font-size: 19px; padding: 16px 12px; }
   .products--filtered > .catalog-controls { grid-column: 1; }
+  .products--filtered > .products__more { grid-column: 1; margin-top: 0; }
 }
 .catalog-filter__title {
   margin: 0 0 20px;

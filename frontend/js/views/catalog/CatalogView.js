@@ -57,8 +57,26 @@ export class CatalogView extends BaseView {
     this.container.className = this.groupsPage ? 'catalog__inner' : 'products__items';
     this.root.replaceChildren(this.container);
     this.container.append(...this.initialSkeleton);
+    this.pageSize = 10;
+    this.visibleCount = 0;
     if (!this.groupsPage) {
       this.root.classList.add('products--filtered');
+      this.container.id = 'catalog-products';
+      this.more = document.createElement('div');
+      this.more.className = 'products__more';
+      this.more.hidden = true;
+      const moreButton = document.createElement('button');
+      moreButton.type = 'button';
+      moreButton.className = 'button button--ghost';
+      moreButton.dataset.productsMore = '';
+      moreButton.setAttribute('aria-controls', 'catalog-products');
+      moreButton.innerHTML = 'Показать ещё <span aria-hidden="true">↓</span>';
+      moreButton.addEventListener('click', () => {
+        this.visibleCount += this.pageSize;
+        this.updateVisibleProducts();
+      });
+      this.more.append(moreButton);
+      this.root.append(this.more);
       this.sidebar = document.createElement('section');
       this.sidebar.className = 'catalog-filter';
       this.sidebar.hidden = true;
@@ -131,6 +149,7 @@ export class CatalogView extends BaseView {
     status.setAttribute('role', 'status');
     status.textContent = message;
     this.container.replaceChildren(status);
+    if (this.more) this.more.hidden = true;
     if (state === 'loading') {
       if (this.initialSkeleton.length) this.container.append(...this.initialSkeleton);
       else this.container.insertAdjacentHTML('beforeend', this.skeletonMarkup());
@@ -235,5 +254,13 @@ export class CatalogView extends BaseView {
           ${product.variants.length && product.has_configurator !== false ? `<a class="button button--primary" href="/configurator/?product=${Number(product.product_id)}">Собрать трос</a>` : product.variants.length ? '' : '<p>Нет доступных диаметров.</p>'}`}
         </div>
       </article>`).join('');
+    this.visibleCount = Math.min(this.pageSize, products.length);
+    this.updateVisibleProducts();
+  }
+
+  updateVisibleProducts() {
+    const items = Array.from(this.container.children);
+    items.forEach((item, index) => { item.hidden = index >= this.visibleCount; });
+    if (this.more) this.more.hidden = this.visibleCount >= items.length;
   }
 }

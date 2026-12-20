@@ -26,6 +26,7 @@ export class WorkGalleryView {
       image.src=source.src;image.alt=source.alt;
       description.textContent=photos[current].dataset.description||'';description.hidden=!description.textContent;
       caption.textContent=`${current+1} / ${photos.length}`;
+      dialog.scrollTop=0;
     };
     photos.forEach((photo,i)=>photo.addEventListener('click',()=>{opener=photo;show(i);dialog.showModal();document.body.classList.add('page__body--locked');}));
     dialog.addEventListener('close',()=>{document.body.classList.remove('page__body--locked');opener?.focus({preventScroll:true});});

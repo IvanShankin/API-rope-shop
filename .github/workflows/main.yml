@@ -163,7 +163,7 @@ jobs:
 
           # 5. Проверяем, что nginx и backend реально отвечают после выкладки
           for i in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1/health >/dev/null && curl -fsS http://127.0.0.1:8018/settings/public >/dev/null; then
+            if curl -fsS -H "Host: rope-pro-line.com" http://127.0.0.1/health >/dev/null && curl -fsS http://127.0.0.1:8018/settings/public >/dev/null; then
               echo "Deploy healthcheck passed!"
               break
             fi

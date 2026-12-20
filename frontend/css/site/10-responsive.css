@@ -661,7 +661,7 @@
   transition: transform .7s var(--ease-out);
 }
 .work-gallery__caption { position: absolute; inset: auto 0 0; padding: 12px 16px; background: linear-gradient(transparent, rgba(0,0,0,.8)); color: #fff; font: inherit; white-space: pre-line; overflow-wrap: anywhere; }
-.work-gallery__description { margin: 12px 20px; color: #fff; white-space: pre-line; overflow-wrap: anywhere; }
+.work-gallery__description { width: min(calc(100% - 40px), 960px); max-width: 100%; margin: 12px auto; color: #fff; white-space: pre-line; overflow-wrap: anywhere; }
 .content-load-status { padding: 24px; text-align: center; }
 [data-no-translate] { overflow-wrap: anywhere; }
 
@@ -691,11 +691,15 @@
 }
 
 .work-gallery__dialog {
-  width: fit-content;
+  --work-gallery-max-width: 1744px;
+  width: min(var(--work-gallery-max-width), calc(100% - 16px));
   max-width: calc(100% - 16px);
   max-height: calc(100dvh - 32px);
-  padding: 64px 72px 34px;
-  overflow: visible;
+  padding: 64px 72px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable both-edges;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -709,9 +713,9 @@
 }
 
 .work-gallery__close {
-  position: absolute;
-  top: 0;
-  right: 72px;
+  position: fixed;
+  top: 16px;
+  right: max(80px, calc((100% - var(--work-gallery-max-width)) / 2 + 72px));
   width: 52px;
   height: 52px;
   display: grid;
@@ -731,14 +735,18 @@
   border-radius: 20px;
   width: auto;
   height: auto;
-  max-width: calc(100vw - 176px);
-  max-height: calc(100dvh - 140px);
+  max-width: 100%;
+  max-height: max(160px, calc(100dvh - 250px));
+  margin-inline: auto;
   object-fit: contain;
 }
 
 .work-gallery__controls {
-  position: absolute;
-  inset: 64px 0 34px;
+  position: fixed;
+  inset: 0 auto;
+  left: 50%;
+  width: min(var(--work-gallery-max-width), calc(100% - 32px));
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -748,7 +756,7 @@
 
 .work-gallery__current {
   position: absolute;
-  bottom: -28px;
+  bottom: 16px;
   left: 0;
   width: 100%;
   margin: 0;
@@ -799,11 +807,10 @@
   }
 
   .work-gallery__dialog {
-    padding: 60px 0 34px;
+    padding: 60px 0 56px;
   }
-  .work-gallery__full-image { max-width: calc(100vw - 32px); }
-  .work-gallery__close { right: 0; }
-  .work-gallery__controls { inset: 60px 8px 34px; }
+  .work-gallery__full-image { max-width: min(100%, calc(100vw - 32px)); }
+  .work-gallery__close { right: 8px; }
 
   .work-gallery__current {
     font-size: 12px;
@@ -824,4 +831,3 @@
     border-bottom: 0;
   }
 }
-

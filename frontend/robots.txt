@@ -10,4 +10,4 @@ Disallow: /docs/
 Disallow: /.local/
 Clean-param: diameter&construction&configurator /category/
 
-Sitemap: https://rope.surgecode.ru/sitemap.xml
+Sitemap: https://rope-pro-line.com/sitemap.xml

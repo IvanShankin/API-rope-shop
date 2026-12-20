@@ -139,7 +139,7 @@
   color: var(--color-text-muted);
 }
 
-/* подпись студии-разработчика: логотип + словесный знак по центру нижней строки */
+/* ссылка на студию-разработчика: логотип + словесный знак по центру нижней строки */
 .footer__studio {
   display: flex;
   align-items: center;
@@ -167,7 +167,6 @@
   color: #ff4622;
 }
 
-/* на случай превращения плашки в ссылку на сайт студии */
 a.footer__studio:hover .footer__studio-name {
   opacity: 0.75;
 }
@@ -257,4 +256,3 @@ a.footer__studio:focus-visible {
 .to-top:hover .to-top__icon {
   transform: translateY(-3px);
 }
-

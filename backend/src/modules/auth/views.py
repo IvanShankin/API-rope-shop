@@ -1,64 +1,262 @@
-from fastapi import APIRouter, Depends
+import logging
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import RedirectResponse
 from fastapi.security import OAuth2PasswordRequestForm
-from fastapi import Request
 from starlette import status
 
-from src.core.rate_limit import limiter
+from src.core.config import Config
+from src.core.rate_limit import get_real_client_ip, limiter
 from src.modules.auth.auth_service import AuthService
-from src.modules.auth.depends import get_auth_service, get_token_service, get_current_user
-from src.modules.auth.models_dto import TokenResponse, RefreshTokenRequest, LogoutRequest, LogoutResponse
+from src.modules.auth.depends import (
+    get_auth_service,
+    get_current_user,
+    get_google_oauth_service,
+    get_token_service,
+)
+from src.modules.auth.exception import (
+    GoogleAuthForbidden,
+    GoogleEmailNotVerified,
+    GoogleOAuthNotConfigured,
+    GoogleOAuthStateInvalid,
+    InvalidGoogleToken,
+    UserInactive,
+)
+from src.modules.auth.google_oauth_service import GoogleOAuthService
+from src.modules.auth.models_dto import (
+    AuthResponse,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
+    GoogleExchangeRequest,
+    GoogleExchangeResponse,
+    LogoutRequest,
+    LogoutResponse,
+    RefreshTokenRequest,
+    ResetPasswordRequest,
+    ResetPasswordResponse,
+    TokenResponse,
+)
 from src.modules.auth.token_service import TokenService
-from src.modules.users.depends import get_user_service
-from src.modules.users.models_dto import UserDTO, UserResponse, RegisterUserRequestDTO
-from src.modules.users.service import UsersService
+from src.modules.depends import get_config
+from src.modules.users.models import AccountType
+from src.modules.users.models_dto import RegisterUserRequestDTO, UserDTO
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
-#  Закомментировано до расширения проекта
 
-# @router.post("/register", response_model=UserResponse, status_code=status.HTTP_200_OK)
-# async def register_user(
-#     data: RegisterUserRequestDTO,
-#     user_service: UsersService = Depends(get_user_service)
-# ):
-#     """
-#     :raises UserAlreadyExists: 409 Если email занят
-#     """
-#     return await user_service.create_user(new_user=data)
-
-
-@router.post('/login', response_model=TokenResponse)
-@limiter.limit("5/minute")
-async def login(
-    request: Request,
-    form_data: OAuth2PasswordRequestForm = Depends(),
-    auth_service: AuthService = Depends(get_auth_service)
-):
-    return await auth_service.login(
-        username=form_data.username,
-        password=form_data.password
+def _safe_redirect(url: str) -> RedirectResponse:
+    return RedirectResponse(
+        url=url,
+        status_code=status.HTTP_302_FOUND,
+        headers={
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+        },
     )
 
 
-@router.post('/refresh_tokens', response_model=TokenResponse)
+@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit("5/hour")
+async def register_user(
+    request: Request,
+    data: RegisterUserRequestDTO,
+    auth_service: AuthService = Depends(get_auth_service),
+):
+    """
+    Регистрация B2C/B2B пользователя с автоматической авторизацией.
+    :raises UserAlreadyExists: 409 Если email или username заняты
+    :raises CaptchaVerificationError: 400 Если не пройдена проверка Turnstile
+    """
+    client_ip = get_real_client_ip(request)
+    return await auth_service.register(data=data, ip=client_ip)
+
+
+@router.post("/login", response_model=TokenResponse, status_code=status.HTTP_200_OK)
+@limiter.limit("15/minute")
+async def login(
+    request: Request,
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    auth_service: AuthService = Depends(get_auth_service),
+):
+    client_ip = get_real_client_ip(request)
+    return await auth_service.login(
+        username=form_data.username,
+        password=form_data.password,
+        ip=client_ip,
+    )
+
+
+@router.post("/refresh_tokens", response_model=TokenResponse, status_code=status.HTTP_200_OK)
 @limiter.limit("20/minute")
 async def refresh_tokens(
     request: Request,
     token: RefreshTokenRequest,
-    token_service: TokenService = Depends(get_token_service)
+    token_service: TokenService = Depends(get_token_service),
 ):
     return await token_service.refresh_tokens(token.refresh_token)
 
 
-@router.post('/logout', response_model=LogoutResponse)
+@router.post("/logout", response_model=LogoutResponse, status_code=status.HTTP_200_OK)
 async def logout(
     token: LogoutRequest,
     current_user: UserDTO = Depends(get_current_user),  # проверка на наличие прав
-    token_service: TokenService = Depends(get_token_service)
+    token_service: TokenService = Depends(get_token_service),
 ):
-    """Удаляет refresh токен только который передаётся"""
+    """Удаляет refresh токен только который передаётся."""
     return await token_service.logout(token.refresh_token)
 
 
+@router.get("/google/login", status_code=status.HTTP_302_FOUND)
+@limiter.limit("20/minute")
+async def google_login(
+    request: Request,
+    account_type: AccountType = Query(default=AccountType.B2C),
+    next_url: Optional[str] = Query(default="/account/", alias="next"),
+    lang: Optional[str] = Query(default=None, max_length=10),
+    google_oauth_service: GoogleOAuthService = Depends(get_google_oauth_service),
+):
+    """Инициирует OAuth 2.0 Authorization Code + PKCE поток через Google."""
+    redirect_uri = google_oauth_service.resolve_redirect_uri(request)
+    safe_account_type = account_type if account_type in (AccountType.B2C, AccountType.B2B) else AccountType.B2C
+    auth_url = await google_oauth_service.create_authorization_url(
+        redirect_uri=redirect_uri,
+        account_type=safe_account_type,
+        next_path=next_url,
+        lang=lang,
+    )
+    return _safe_redirect(auth_url)
 
 
+@router.get("/google/callback", status_code=status.HTTP_302_FOUND)
+@limiter.limit("20/minute")
+async def google_callback(
+    request: Request,
+    code: Optional[str] = Query(default=None),
+    state: Optional[str] = Query(default=None),
+    error: Optional[str] = Query(default=None),
+    google_oauth_service: GoogleOAuthService = Depends(get_google_oauth_service),
+    auth_service: AuthService = Depends(get_auth_service),
+    config: Config = Depends(get_config),
+):
+    """
+    Обрабатывает редирект от Google.
+    Не передаёт JWT в URL — вместо этого выдаёт одноразовый exchange code (TTL 60 сек).
+    """
+    fallback_origin = config.google_oauth.default_frontend_url
+    try:
+        resolved_redirect = google_oauth_service.resolve_redirect_uri(request)
+        fallback_origin = google_oauth_service.extract_frontend_origin(resolved_redirect)
+    except GoogleOAuthNotConfigured:
+        pass
+
+    if error:
+        safe_error = "access_denied" if error == "access_denied" else "oauth_error"
+        return _safe_redirect(
+            google_oauth_service.build_frontend_redirect_url(
+                fallback_origin, {"google_error": safe_error}
+            )
+        )
+
+    frontend_origin = fallback_origin
+    try:
+        state_payload = await google_oauth_service.consume_state(state)
+        redirect_uri = str(state_payload["redirect_uri"])
+        frontend_origin = google_oauth_service.extract_frontend_origin(redirect_uri)
+
+        if not code:
+            raise InvalidGoogleToken("Missing authorization code")
+
+        user_info = await google_oauth_service.exchange_code_for_user_info(
+            code=code,
+            code_verifier=str(state_payload["code_verifier"]),
+            redirect_uri=redirect_uri,
+            expected_nonce=str(state_payload.get("nonce") or ""),
+        )
+
+        raw_type = state_payload.get("account_type", AccountType.B2C.value)
+        account_type = AccountType.B2B if raw_type == AccountType.B2B.value else AccountType.B2C
+        auth_response = await auth_service.authenticate_with_google(
+            info=user_info,
+            account_type=account_type,
+            preferred_language=state_payload.get("lang"),
+        )
+
+        next_url = google_oauth_service.build_safe_next_path(state_payload.get("next_url"))
+        exchange_payload = {
+            **auth_response.model_dump(mode="json"),
+            "next_url": next_url,
+        }
+        exchange_code = await google_oauth_service.store_exchange_payload(exchange_payload)
+        return _safe_redirect(
+            google_oauth_service.build_frontend_redirect_url(
+                frontend_origin, {"google_code": exchange_code}
+            )
+        )
+    except GoogleOAuthStateInvalid:
+        error_code = "invalid_state"
+    except GoogleEmailNotVerified:
+        error_code = "email_not_verified"
+    except GoogleAuthForbidden:
+        error_code = "google_forbidden"
+    except UserInactive:
+        error_code = "account_inactive"
+    except (InvalidGoogleToken, GoogleOAuthNotConfigured):
+        error_code = "google_auth_failed"
+    except Exception as e:
+        logger.error("Unexpected error in Google OAuth callback: %s", e, exc_info=True)
+        error_code = "google_auth_failed"
+
+    return _safe_redirect(
+        google_oauth_service.build_frontend_redirect_url(
+            frontend_origin, {"google_error": error_code}
+        )
+    )
+
+
+@router.post("/google/exchange", response_model=GoogleExchangeResponse, status_code=status.HTTP_200_OK)
+@limiter.limit("20/minute")
+async def google_exchange(
+    request: Request,
+    data: GoogleExchangeRequest,
+    google_oauth_service: GoogleOAuthService = Depends(get_google_oauth_service),
+):
+    """Обменивает одноразовый google_code на access/refresh токены и профиль пользователя."""
+    payload = await google_oauth_service.consume_exchange_payload(data.code)
+    return GoogleExchangeResponse.model_validate(payload)
+
+
+@router.post("/forgot-password", response_model=ForgotPasswordResponse, status_code=status.HTTP_200_OK)
+@limiter.limit("3/15minute")
+async def forgot_password(
+    request: Request,
+    data: ForgotPasswordRequest,
+    auth_service: AuthService = Depends(get_auth_service),
+    google_oauth_service: GoogleOAuthService = Depends(get_google_oauth_service),
+):
+    """Отправляет временную ссылку для сброса пароля. Всегда возвращает одинаковый ответ 200."""
+    client_ip = get_real_client_ip(request)
+    frontend_origin = None
+    try:
+        matched_redirect = google_oauth_service.resolve_redirect_uri(request)
+        frontend_origin = google_oauth_service.extract_frontend_origin(matched_redirect)
+    except GoogleOAuthNotConfigured:
+        pass
+    return await auth_service.request_password_reset(
+        data=data,
+        ip=client_ip,
+        frontend_origin=frontend_origin,
+    )
+
+
+@router.post("/reset-password", response_model=ResetPasswordResponse, status_code=status.HTTP_200_OK)
+@limiter.limit("5/minute")
+async def reset_password(
+    request: Request,
+    data: ResetPasswordRequest,
+    auth_service: AuthService = Depends(get_auth_service),
+):
+    """Сбрасывает пароль по временной одноразовой ссылке."""
+    return await auth_service.reset_password(data=data)

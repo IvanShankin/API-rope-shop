@@ -228,3 +228,74 @@ async def test_change_password_revokes_refresh_tokens(client_for_tests, create_u
     )
     assert revoked_refresh_res.status_code in (401, 404)
 
+
+@pytest.mark.asyncio
+async def test_update_me_profile_and_b2b_fields(client_for_tests, create_user_fixture):
+    from src.modules.users.models import AccountType
+    from src.modules.users.models_dto import UserResponse
+
+    user, access_token = await create_user_fixture()
+
+    response = await client_for_tests.patch(
+        "/users/me",
+        headers={"Authorization": f"Bearer {access_token}"},
+        json={
+            "account_type": "b2b",
+            "full_name": "Max Mustermann",
+            "phone": "+49 40 1234567",
+            "default_country_code": " de ",
+            "default_city": "Hamburg",
+            "default_postal_code": "20457",
+            "default_street": "Am Kaiserkai 18",
+            "preferred_language": "DE",
+            "company_name": "Nordsee Yachting GmbH",
+            "vat_id": " de318492051 ",
+            "company_phone": "+49 40 5550100",
+            "company_website": "https://nordsee-yachting.de",
+            "company_info": "Marine rigging",
+        },
+    )
+
+    assert response.status_code == 200
+    parsed = UserResponse.model_validate(response.json())
+    assert parsed.id == user.id
+    assert parsed.account_type == AccountType.B2B
+    assert parsed.default_country_code == "DE"
+    assert parsed.preferred_language == "de"
+    assert parsed.vat_id == "DE318492051"
+    assert parsed.company_name == "Nordsee Yachting GmbH"
+
+
+@pytest.mark.asyncio
+async def test_update_me_forbids_role_email_and_official_type(client_for_tests, create_user_fixture):
+    _, access_token = await create_user_fixture()
+
+    for payload in (
+        {"role": "admin"},
+        {"email": "hacker@example.de"},
+        {"account_type": "official"},
+        {"email_verified": True},
+    ):
+        response = await client_for_tests.patch(
+            "/users/me",
+            headers={"Authorization": f"Bearer {access_token}"},
+            json=payload,
+        )
+        assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_update_me_admin_cannot_change_account_type(client_for_tests, create_user_fixture):
+    from src.modules.users.models import UserRole
+
+    _, access_token = await create_user_fixture(
+        new_user=CreateUserFixtureDTO(role=UserRole.ADMIN)
+    )
+    response = await client_for_tests.patch(
+        "/users/me",
+        headers={"Authorization": f"Bearer {access_token}"},
+        json={"account_type": "b2b"},
+    )
+    assert response.status_code == 400
+
+

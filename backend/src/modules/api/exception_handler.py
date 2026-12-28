@@ -31,8 +31,16 @@ from src.modules.product_specification.exception import (
     ProductSpecificationInvalidBatch,
 )
 from src.modules.auth.exception import (
+    CaptchaVerificationError,
+    GoogleAuthForbidden,
+    GoogleEmailNotVerified,
+    GoogleOAuthNotConfigured,
+    GoogleOAuthStateInvalid,
     InvalidCredentials,
+    InvalidGoogleToken,
     InvalidJWTToken,
+    InvalidResetToken,
+    TooManyLoginAttempts,
     UserInactive,
 )
 from src.modules.handlers_files.exception import FileTooLarge, InvalidImageFormat
@@ -184,6 +192,10 @@ def register_exception_handlers(app: FastAPI):
     async def invalid_jwt_token_handler(request, exc):
         return JSONResponse(status_code=401, content={"detail": "Invalid or expired token"})
 
+    @app.exception_handler(InvalidGoogleToken)
+    async def invalid_google_token_handler(request, exc):
+        return JSONResponse(status_code=401, content={"detail": "Invalid or expired Google token"})
+
     # ==================== 403 Forbidden ====================
     @app.exception_handler(PermissionErrorService)
     async def permission_error_handler(request, exc):
@@ -192,6 +204,38 @@ def register_exception_handlers(app: FastAPI):
     @app.exception_handler(UserInactive)
     async def user_inactive_handler(request, exc):
         return JSONResponse(status_code=403, content={"detail": "User account is inactive"})
+
+    @app.exception_handler(GoogleEmailNotVerified)
+    async def google_email_not_verified_handler(request, exc):
+        return JSONResponse(status_code=403, content={"detail": "Google email is not verified"})
+
+    @app.exception_handler(GoogleAuthForbidden)
+    async def google_auth_forbidden_handler(request, exc):
+        return JSONResponse(status_code=403, content={"detail": "Google sign-in is not allowed for this account"})
+
+    @app.exception_handler(InvalidResetToken)
+    async def invalid_reset_token_handler(request, exc):
+        return JSONResponse(status_code=400, content={"detail": "Invalid or expired password reset token"})
+
+    @app.exception_handler(GoogleOAuthStateInvalid)
+    async def google_oauth_state_invalid_handler(request, exc):
+        return JSONResponse(status_code=400, content={"detail": "Invalid or expired Google OAuth state"})
+
+    @app.exception_handler(CaptchaVerificationError)
+    async def captcha_verification_error_handler(request, exc):
+        return JSONResponse(status_code=400, content={"detail": "Captcha verification failed"})
+
+    @app.exception_handler(GoogleOAuthNotConfigured)
+    async def google_oauth_not_configured_handler(request, exc):
+        return JSONResponse(status_code=503, content={"detail": "Google OAuth is not properly configured"})
+
+    @app.exception_handler(TooManyLoginAttempts)
+    async def too_many_login_attempts_handler(request, exc: TooManyLoginAttempts):
+        return JSONResponse(
+            status_code=429,
+            content={"detail": str(exc)},
+            headers={"Retry-After": str(exc.retry_after)},
+        )
 
     # ==================== 404 Not Found ====================
     @app.exception_handler(NotFoundData)

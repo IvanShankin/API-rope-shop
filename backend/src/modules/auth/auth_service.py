@@ -1,9 +1,47 @@
-from src.modules.auth.exception import InvalidCredentials, UserInactive
-from src.modules.auth.models_dto import TokenResponse
+import hashlib
+import logging
+import secrets
+from datetime import datetime, timedelta, UTC
+
+from sqlalchemy.exc import IntegrityError
+
+from src.core.config import Config
+from src.modules.auth.captcha_service import CaptchaService
+from src.modules.auth.exception import (
+    GoogleAuthForbidden,
+    GoogleEmailNotVerified,
+    InvalidCredentials,
+    InvalidResetToken,
+    UserInactive,
+)
+from src.modules.auth.login_guard import LoginGuard
+from src.modules.auth.models_dto import (
+    AuthResponse,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
+    GoogleUserInfo,
+    ResetPasswordRequest,
+    ResetPasswordResponse,
+    TokenResponse,
+)
+from src.modules.auth.password_reset_templates import (
+    render_password_reset_email,
+    resolve_reset_language,
+)
+from src.modules.auth.repository import PasswordResetTokenRepository
 from src.modules.auth.token_service import TokenService
+from src.modules.base.exception import ServiceException
+from src.modules.senders.email_service import EmailSenderService
 from src.modules.users.exception import UserNotFound
-from src.modules.users.models_dto import UserDTO
+from src.modules.users.models import AccountType, UserRole
+from src.modules.users.models_dto import RegisterUserRequestDTO, UserDTO, UserResponse
 from src.modules.users.service import UsersService
+
+logger = logging.getLogger(__name__)
+
+
+def _sha256_hex(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 class AuthService:
@@ -12,20 +50,37 @@ class AuthService:
         self,
         users_service: UsersService,
         token_service: TokenService,
+        config: Config | None = None,
+        login_guard: LoginGuard | None = None,
+        captcha_service: CaptchaService | None = None,
+        password_reset_repo: PasswordResetTokenRepository | None = None,
+        email_sender: EmailSenderService | None = None,
     ):
         self.users_service = users_service
         self.token_service = token_service
+        self.config = config
+        self.login_guard = login_guard
+        self.captcha_service = captcha_service
+        self.password_reset_repo = password_reset_repo
+        self.email_sender = email_sender
+        self._dummy_password_hash: str | None = None
+
+    def _get_dummy_password_hash(self) -> str:
+        if self._dummy_password_hash is None:
+            self._dummy_password_hash = self.users_service._get_hash_password(
+                secrets.token_urlsafe(32)
+            )
+        return self._dummy_password_hash
 
     async def get_current_user(
         self,
-        token: str
+        token: str,
     ) -> UserDTO:
         """
         :raises InvalidJWTToken: невалидный токен
         :raises UserNotFound:
         :raises UserInactive: пользователь деактивирован
         """
-
         user_id = self.token_service.decode_access_token(token)
         result = await self.users_service.get_user_by_id(user_id)
 
@@ -37,24 +92,283 @@ class AuthService:
 
         return result
 
+    async def register(
+        self,
+        data: RegisterUserRequestDTO,
+        ip: str = "unknown",
+    ) -> AuthResponse:
+        if self.captcha_service is not None:
+            await self.captcha_service.verify_turnstile(data.captcha_token, remote_ip=ip)
+
+        now = datetime.now(UTC)
+        user = await self.users_service.create_user(
+            new_user=data,
+            last_login_at=now,
+        )
+        tokens = await self.token_service.create_token_response(user_id=user.id)
+        return AuthResponse(
+            access_token=tokens.access_token,
+            refresh_token=tokens.refresh_token,
+            token_type=tokens.token_type,
+            user=UserResponse.model_validate(user),
+            is_new_user=True,
+        )
+
     async def login(
         self,
         username: str,
-        password: str
+        password: str,
+        ip: str = "unknown",
     ) -> TokenResponse:
+        identifier = username.strip()
+        guard_id = identifier.lower()
 
-        user = await self.users_service.get_user_by_username_or_email(username)
+        if self.login_guard is not None:
+            await self.login_guard.ensure_not_locked(ip=ip, identifier=guard_id)
 
-        if not user:
+        user = await self.users_service.get_user_by_username_or_email(identifier)
+
+        if not user or not user.hashed_password:
+            # Выравниваем время ответа, чтобы усложнить перебор существующих email
+            self.users_service.verify_password(password, self._get_dummy_password_hash())
+            if self.login_guard is not None:
+                await self.login_guard.record_failure(ip=ip, identifier=guard_id)
             raise InvalidCredentials()
 
-        if not user.hashed_password or not self.users_service.verify_password(
-            password,
-            user.hashed_password
-        ):
+        if not self.users_service.verify_password(password, user.hashed_password):
+            if self.login_guard is not None:
+                await self.login_guard.record_failure(ip=ip, identifier=guard_id)
             raise InvalidCredentials()
 
         if not user.is_active:
             raise UserInactive("User account is inactive.")
 
+        if self.login_guard is not None:
+            await self.login_guard.reset(ip=ip, identifier=guard_id)
+
+        await self.users_service.update_last_login(user_id=user.id, logged_in_at=datetime.now(UTC))
         return await self.token_service.create_token_response(user_id=user.id)
+
+    async def authenticate_with_google(
+        self,
+        info: GoogleUserInfo,
+        account_type: AccountType = AccountType.B2C,
+        preferred_language: str | None = None,
+    ) -> AuthResponse:
+        if not info.email_verified:
+            raise GoogleEmailNotVerified("Google email is not verified.")
+
+        now = datetime.now(UTC)
+        normalized_email = str(info.email).strip().lower()
+
+        # 1. Ищем по неизменяемому Google sub
+        existing = await self.users_service.get_user_by_google_sub(info.sub)
+        if existing is not None:
+            return await self._finish_existing_google_login(existing, now)
+
+        # 2. Ищем по нормализованному email
+        existing_by_email = await self.users_service.get_user_by_email(normalized_email)
+        if existing_by_email is not None:
+            return await self._link_and_login_google_user(existing_by_email, info, now)
+
+        # 3. Создаём нового пользователя
+        is_new_user = True
+        try:
+            user = await self.users_service.create_google_user(
+                email=normalized_email,
+                google_sub=info.sub,
+                account_type=account_type,
+                full_name=info.full_name,
+                preferred_language=preferred_language,
+                last_login_at=now,
+            )
+        except IntegrityError:
+            # Гонка при параллельных запросах: пробуем перечитать существующую запись
+            existing = await self.users_service.get_user_by_google_sub(info.sub)
+            if existing is not None:
+                return await self._finish_existing_google_login(existing, now)
+            existing_by_email = await self.users_service.get_user_by_email(normalized_email)
+            if existing_by_email is not None:
+                return await self._link_and_login_google_user(existing_by_email, info, now)
+            raise
+
+        tokens = await self.token_service.create_token_response(user_id=user.id)
+        return AuthResponse(
+            access_token=tokens.access_token,
+            refresh_token=tokens.refresh_token,
+            token_type=tokens.token_type,
+            user=UserResponse.model_validate(user),
+            is_new_user=is_new_user,
+        )
+
+    async def _finish_existing_google_login(
+        self,
+        user: UserDTO,
+        now: datetime,
+    ) -> AuthResponse:
+        if user.role == UserRole.ADMIN:
+            raise GoogleAuthForbidden("Google sign-in is not allowed for admin accounts.")
+        if not user.is_active:
+            raise UserInactive("User account is inactive.")
+
+        await self.users_service.update_last_login(user_id=user.id, logged_in_at=now)
+        refreshed = await self.users_service.get_user_by_id(user.id) or user
+        tokens = await self.token_service.create_token_response(user_id=user.id)
+        return AuthResponse(
+            access_token=tokens.access_token,
+            refresh_token=tokens.refresh_token,
+            token_type=tokens.token_type,
+            user=UserResponse.model_validate(refreshed),
+            is_new_user=False,
+        )
+
+    async def _link_and_login_google_user(
+        self,
+        user: UserDTO,
+        info: GoogleUserInfo,
+        now: datetime,
+    ) -> AuthResponse:
+        if user.role == UserRole.ADMIN:
+            raise GoogleAuthForbidden("Google sign-in is not allowed for admin accounts.")
+        if not user.is_active:
+            raise UserInactive("User account is inactive.")
+        if user.google_sub and user.google_sub != info.sub:
+            raise GoogleAuthForbidden("Account is already linked to a different Google profile.")
+
+        # Если локальный аккаунт не был подтверждён по почте (риск сквоттинга),
+        # сбрасываем его пароль и отзываем все активные refresh-токены в одной транзакции.
+        reset_password = not user.email_verified
+        try:
+            updated = await self.users_service.users_repo.link_google_account(
+                user_id=user.id,
+                google_sub=info.sub,
+                reset_password=reset_password,
+                logged_in_at=now,
+                full_name_if_empty=info.full_name,
+            )
+            if reset_password:
+                await self.users_service.refresh_token_repo.delete_by_user_id(user.id)
+            await self.users_service.session_db.commit()
+            if updated is not None:
+                await self.users_service.session_db.refresh(updated)
+        except Exception as e:
+            await self.users_service.session_db.rollback()
+            raise ServiceException(str(e)) from e
+
+        user_dto = UserDTO.model_validate(updated) if updated is not None else user
+        tokens = await self.token_service.create_token_response(user_id=user_dto.id)
+        return AuthResponse(
+            access_token=tokens.access_token,
+            refresh_token=tokens.refresh_token,
+            token_type=tokens.token_type,
+            user=UserResponse.model_validate(user_dto),
+            is_new_user=False,
+        )
+
+    async def request_password_reset(
+        self,
+        data: ForgotPasswordRequest,
+        ip: str = "unknown",
+        frontend_origin: str | None = None,
+    ) -> ForgotPasswordResponse:
+        generic_response = ForgotPasswordResponse()
+        if self.captcha_service is not None:
+            await self.captcha_service.verify_turnstile(data.captcha_token, remote_ip=ip)
+
+        normalized_email = str(data.email).strip().lower()
+        if self.login_guard is not None:
+            allowed = await self.login_guard.acquire_forgot_password_cooldown(normalized_email)
+            if not allowed:
+                return generic_response
+
+        if self.password_reset_repo is None or self.email_sender is None or self.config is None:
+            logger.warning("Password reset requested, but reset repository or email sender is not configured.")
+            return generic_response
+
+        user = await self.users_service.get_user_by_email(normalized_email)
+        if not user or not user.is_active:
+            return generic_response
+
+        expires_minutes = self.config.auth_security.password_reset_token_expire_minutes
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = _sha256_hex(raw_token)
+        expires_at = datetime.now(UTC) + timedelta(minutes=expires_minutes)
+
+        try:
+            await self.password_reset_repo.create_token(
+                user_id=user.id,
+                token_hash=token_hash,
+                expires_at=expires_at,
+            )
+            await self.password_reset_repo.session.commit()
+        except Exception as e:
+            await self.password_reset_repo.session.rollback()
+            logger.error("Failed to persist password reset token for user_id=%s: %s", user.id, e)
+            return generic_response
+
+        base_url = (
+            self.config.auth_security.frontend_url
+            or frontend_origin
+            or self.config.google_oauth.default_frontend_url
+        ).rstrip("/")
+        reset_url = f"{base_url}/auth/?mode=reset&token={raw_token}"
+        lang = resolve_reset_language(user.preferred_language, data.lang)
+        subject, text_body, html_body = render_password_reset_email(
+            company_name=self.config.default_site_settings.company_name,
+            reset_url=reset_url,
+            expires_minutes=expires_minutes,
+            lang=lang,
+        )
+
+        try:
+            await self.email_sender.send_email(
+                to_email=user.email,
+                subject=subject,
+                body=text_body,
+                html_body=html_body,
+            )
+        except Exception as e:
+            # Не раскрываем наличие аккаунта или ошибки SMTP клиенту
+            logger.error("Failed to send password reset email to user_id=%s: %s", user.id, e)
+
+        return generic_response
+
+    async def reset_password(self, data: ResetPasswordRequest) -> ResetPasswordResponse:
+        if self.password_reset_repo is None:
+            raise ServiceException("Password reset repository is not configured")
+
+        token_hash = _sha256_hex(data.token.strip())
+        reset_entry = await self.password_reset_repo.get_valid_token_by_hash(token_hash)
+        if not reset_entry:
+            raise InvalidResetToken()
+
+        user = await self.users_service.get_user_by_id(reset_entry.user_id)
+        if not user or not user.is_active:
+            raise InvalidResetToken()
+
+        now = datetime.now(UTC)
+        new_hashed_password = self.users_service._get_hash_password(data.new_password)
+
+        try:
+            marked = await self.password_reset_repo.mark_used(reset_entry.id, now)
+            if not marked:
+                await self.users_service.session_db.rollback()
+                raise InvalidResetToken()
+
+            await self.password_reset_repo.invalidate_user_tokens(user.id, now)
+            await self.users_service.users_repo.update_password(user.id, new_hashed_password)
+            await self.users_service.users_repo.mark_email_verified(user.id)
+            await self.users_service.refresh_token_repo.delete_by_user_id(user.id)
+            await self.users_service.session_db.commit()
+        except InvalidResetToken:
+            raise
+        except Exception as e:
+            await self.users_service.session_db.rollback()
+            raise ServiceException(str(e)) from e
+
+        if self.login_guard is not None:
+            await self.login_guard.reset_identifier(user.email)
+            if user.username:
+                await self.login_guard.reset_identifier(user.username)
+
+        return ResetPasswordResponse()

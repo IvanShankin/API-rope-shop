@@ -8,6 +8,7 @@ from passlib.context import CryptContext
 
 from src.core.config import Config, create_config
 from src.core.rate_limit import limiter
+from src.core.redis import create_redis_client
 from src.modules.api.exception_handler import register_exception_handlers
 from src.modules.auth.views import router as auth_router
 from src.modules.categories.views import router as categories_router
@@ -147,6 +148,7 @@ async def lifespan(app: FastAPI):
         schemes=["bcrypt"],
         deprecated="auto",
     )
+    app.state.redis = create_redis_client(config=config)
 
     await init_configurator_setting(config=config)
     await init_admin(
@@ -155,4 +157,7 @@ async def lifespan(app: FastAPI):
     )
     await init_settings(config=config)
 
-    yield
+    try:
+        yield
+    finally:
+        await app.state.redis.aclose()

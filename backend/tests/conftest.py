@@ -3,6 +3,7 @@ import pytest_asyncio
 from fixturs import *
 from src.modules.db_models import User
 from src.modules.db_models import (
+    PasswordResetToken,
     RefreshToken,
     SpliceMaterial,
     SplicePriceRule,
@@ -59,8 +60,10 @@ async def start_test(config_fix, app_fastapi):
 
 
 @pytest_asyncio.fixture(scope="function", autouse=True)
-async def clearing_db(session_db: AsyncSession):
-    """Очищает базу данных"""
+async def clearing_db(session_db: AsyncSession, app_fastapi):
+    """Очищает базу данных и тестовый in-memory Redis."""
+    if hasattr(app_fastapi.state, "redis") and hasattr(app_fastapi.state.redis, "clear"):
+        await app_fastapi.state.redis.clear()
     # Удаляем обязательно в таком порядке
     await session_db.execute(delete(Settings))
     await session_db.execute(delete(ContactRequest))
@@ -96,6 +99,7 @@ async def clearing_db(session_db: AsyncSession):
     await session_db.execute(delete(Material))
     await session_db.execute(delete(MaterialGroupTranslation))
     await session_db.execute(delete(MaterialGroup))
+    await session_db.execute(delete(PasswordResetToken))
     await session_db.execute(delete(RefreshToken))
     await session_db.execute(delete(User))
     await session_db.execute(delete(SplicePriceRule))

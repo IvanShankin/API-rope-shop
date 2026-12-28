@@ -9,9 +9,11 @@ from httpx import AsyncClient, ASGITransport
 from helpers import test_crypto_context
 from src.core.config import create_config, Config
 from src.core.database.database import get_db
+from src.core.redis import InMemoryAsyncRedis
 from src.modules.api.app import init_fastapi_app
 from src.modules.depends import get_config
 from src.modules.users.depends import get_user_service
+from src.modules.users.repository import UsersRepository
 from src.modules.notifications.depends import get_notification_service
 from src.modules.users.service import UsersService
 
@@ -61,6 +63,7 @@ class DummyNotificationService:
 async def lifespan_for_tests(app_fastapi: FastAPI, config_fix: Config,) -> AsyncGenerator[FastAPI, None]:
     app_fastapi.state.config = config_fix
     app_fastapi.state.cr_context = test_crypto_context
+    app_fastapi.state.redis = InMemoryAsyncRedis()
 
 
 @pytest_asyncio.fixture(scope="session")
@@ -83,12 +86,16 @@ async def client_for_tests(
     not_open_session_db,
     app_fastapi: FastAPI,
     config_fix: Config,
-    user_service_fixture: UsersService,
 ):
     async with not_open_session_db() as session_db:
+        request_user_service = UsersService(
+            users_repo=UsersRepository(session=session_db),
+            cr_context=test_crypto_context,
+            session_db=session_db,
+        )
         app_fastapi.dependency_overrides[get_db] = lambda: session_db # переопределяем Depends(get_db)
         app_fastapi.dependency_overrides[get_config] = lambda: config_fix
-        app_fastapi.dependency_overrides[get_user_service] = lambda: user_service_fixture
+        app_fastapi.dependency_overrides[get_user_service] = lambda: request_user_service
         app_fastapi.dependency_overrides[get_notification_service] = lambda: DummyNotificationService()
 
         async with AsyncClient(transport=ASGITransport(app_fastapi), base_url="http://test") as ac:

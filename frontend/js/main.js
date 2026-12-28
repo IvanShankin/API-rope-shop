@@ -15,8 +15,12 @@
   /* шапка */
   function initHeader() {
     const header = document.querySelector('.header');
-    const burger = header.querySelector('.burger');
+    const burger = header?.querySelector('.burger');
     const menu = document.getElementById('mobile-menu');
+    if (!header || !burger || !menu) {
+      console.warn('[main] Header elements missing, skipping header init.');
+      return;
+    }
 
     const updateHeaderHeight = () => {
       document.documentElement.style.setProperty('--header-height', `${header.getBoundingClientRect().height}px`);
@@ -221,12 +225,26 @@
     document.querySelectorAll('.showcase').forEach(initShowcase);
     initReveal();
     initToTop();
-    const {initContacts}=await import('./views/common/ContactsView.js');initContacts();
-    const {initReviews}=await import('./views/common/ReviewsView.js');initReviews();
-    const [{initSiteContent},{WorkGalleryView}]=await Promise.all([
-      import('./views/common/SiteContentView.js'),
-      import('./views/common/WorkGalleryView.js'),
-    ]);
-    await initSiteContent({initSwiper:initGallery,initWork:root=>new WorkGalleryView(root)});
+    try {
+      const { initContacts } = await import('./views/common/ContactsView.js');
+      initContacts();
+    } catch (err) {
+      console.error('[main] Failed to init ContactsView:', err);
+    }
+    try {
+      const { initReviews } = await import('./views/common/ReviewsView.js');
+      initReviews();
+    } catch (err) {
+      console.error('[main] Failed to init ReviewsView:', err);
+    }
+    try {
+      const [{ initSiteContent }, { WorkGalleryView }] = await Promise.all([
+        import('./views/common/SiteContentView.js'),
+        import('./views/common/WorkGalleryView.js'),
+      ]);
+      await initSiteContent({ initSwiper: initGallery, initWork: root => new WorkGalleryView(root) });
+    } catch (err) {
+      console.error('[main] Failed to init SiteContentView:', err);
+    }
   });
 })();

@@ -68,6 +68,8 @@ export class Application {
     results.forEach((res) => {
       if (res.status === 'fulfilled') {
         successCount++;
+      } else {
+        console.error('[Application] Controller mount rejected:', res.reason);
       }
     });
 

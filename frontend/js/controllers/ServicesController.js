@@ -7,6 +7,9 @@ import { ServiceConfiguratorView } from '../views/configurator/ServiceConfigurat
 import { NotificationView } from '../views/common/NotificationView.js';
 import { trackingPath } from '../utils/tracking.js';
 import { translate as t } from '../i18n/translate.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('ServicesController');
 
 class ServiceController {
   constructor(root) {
@@ -14,7 +17,11 @@ class ServiceController {
     this.view = new ServiceConfiguratorView(root);
     this.calculator = new QuoteCalculator({
       onResult: (quote, key) => { this.model.setQuote(quote, key); this.render(); },
-      onError: (error, key) => { this.model.setPriceError(error, key); this.render(); },
+      onError: (error, key) => {
+        log.error('Service price calculation failed', error);
+        this.model.setPriceError(error, key);
+        this.render();
+      },
     });
     this.view.bind({ change: (name, value) => {
       if (this.busy || this.sent) return;
@@ -44,7 +51,10 @@ class ServiceController {
       this.view.populate(this.model);
       this.view.statusMessage('ready');
       this.update();
-    } catch (error) { if (!this.destroyed) this.view.statusMessage('error', loadErrorMessage(error)); }
+    } catch (error) {
+      log.error('Failed to load service configurator data', error);
+      if (!this.destroyed) this.view.statusMessage('error', loadErrorMessage(error));
+    }
     finally { this.loading = false; }
   }
   async submit(customer) {
@@ -73,6 +83,7 @@ class ServiceController {
         });
       }
     } catch (error) {
+      log.error('Failed to submit service quote request', error);
       NotificationView.bar({ type: 'error', title: t('Не удалось отправить заявку'), message: t(submitErrorMessage(error)) });
     } finally { this.busy = false; this.view.setBusy(false, this.sent); }
   }

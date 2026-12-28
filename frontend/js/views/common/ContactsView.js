@@ -1,6 +1,9 @@
 import {contactsApi as api} from '../../api/contactsApi.js';
 import {contactLinks,SOCIALS,SOCIAL_LABELS} from '../../models/ContactsModel.js';
 import {translate as t} from '../../i18n/translate.js';
+import { createLogger } from '../../utils/logger.js';
+
+const log = createLogger('ContactsView');
 export function renderContacts(data,root=document){
   const links=contactLinks(data);
   for(const kind of ['phone','email'])for(const el of root.querySelectorAll(`[data-site-contact="${kind}"]`)){
@@ -48,7 +51,9 @@ export function initContacts(){
   const load=async()=>{
     if(busy)return;busy=true;status.textContent=t('Загружаем контакты…');
     try{const contacts=await api.get();if(contacts)renderContacts(contacts);status.textContent='';}
-    catch{status.textContent=t('Не удалось загрузить контакты.');const retry=document.createElement('button');retry.type='button';retry.className='button button--ghost button--small';retry.textContent=t('Повторить');retry.addEventListener('click',load);status.append(' ',retry);}
+    catch (err) {
+      log.error('Failed to load public contacts', err);
+      status.textContent=t('Не удалось загрузить контакты.');const retry=document.createElement('button');retry.type='button';retry.className='button button--ghost button--small';retry.textContent=t('Повторить');retry.addEventListener('click',load);status.append(' ',retry);}
     finally{busy=false;}
   };
   return load();

@@ -22,8 +22,15 @@ export class LoginController extends BaseController {
         window.location.replace(target);
         return;
       }
-    } catch (_) {
-      // Игнорируем ошибку при первом входе
+    } catch (err) {
+      if (err?.status !== 401) {
+        console.warn('[LoginController] Session check failed:', err);
+        const earlyErrorEl = document.querySelector('#auth-error-msg');
+        if (earlyErrorEl) {
+          earlyErrorEl.textContent = 'Сервер временно недоступен. Проверьте подключение и попробуйте позже.';
+          earlyErrorEl.style.display = 'block';
+        }
+      }
     }
 
     const form = document.querySelector('#admin-login-form');

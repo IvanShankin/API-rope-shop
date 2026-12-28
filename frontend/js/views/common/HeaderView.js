@@ -1,4 +1,5 @@
 import { BaseView } from '../BaseView.js';
+import { initHeaderShopTools } from './HeaderShopTools.js';
 
 export class HeaderView extends BaseView {
   constructor() {
@@ -15,6 +16,8 @@ export class HeaderView extends BaseView {
     if (this.burger && this.menu) {
       this.initBurger();
     }
+
+    initHeaderShopTools(this.root);
 
     this.initHeaderHeight();
     this.initScrollEffect();

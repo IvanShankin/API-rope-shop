@@ -1,6 +1,7 @@
 import { getLanguage, languages } from './locale.js';
 import { translate } from './translate.js';
 import { enhanceLangMenus } from '../ui/lang-menu.js';
+import { initHeaderShopTools } from '../views/common/HeaderShopTools.js';
 import '../seo/public.js';
 
 // Public pages only. Admin keeps its own Russian interface.
@@ -53,6 +54,7 @@ export function initPublicLanguage() {
     });
   });
   enhanceLangMenus(language);
+  initHeaderShopTools();
   const blocked = 'script,style,[data-no-translate],[translate="no"]';
   const attributes = ['aria-label','placeholder','title','alt'];
   const visit = node => {
@@ -73,7 +75,7 @@ export function initPublicLanguage() {
       const href=node.getAttribute('href');
       if(href && !href.startsWith('#')) {
         const url=new URL(href,location.href);
-        if(url.origin===location.origin && /^\/(?:$|(?:catalog|category|configurator|b2b|b2c|legal|charity)\/$)/.test(url.pathname)) {
+        if(url.origin===location.origin && /^\/(?:$|(?:catalog|category|configurator|b2b|b2c|legal|charity|auth|account)\/$)/.test(url.pathname)) {
           if(language==='de') url.searchParams.delete('lang'); else url.searchParams.set('lang',language);
           const next=url.pathname+url.search+url.hash;
           if(href!==next) node.setAttribute('href',next);

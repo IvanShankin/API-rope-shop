@@ -20,7 +20,11 @@ app
   // Форма авторизации в административную панель
   .register('login', () => import('./controllers/LoginController.js'), '#admin-login-form')
   // Панель управления администратора
-  .register('admin', () => import('./controllers/AdminController.js'), '.admin');
+  .register('admin', () => import('./controllers/AdminController.js'), '.admin')
+  // Клиентская авторизация и регистрация (B2C / B2B)
+  .register('customer-auth', () => import('./controllers/CustomerAuthController.js'), '[data-customer-auth]')
+  // Личный кабинет покупателя (/account/)
+  .register('account', () => import('./controllers/AccountController.js'), '[data-account-app]');
 
 // 3. Экспортируем в глобальную область для отладки в консоли браузера
 window.RopeApp = app;

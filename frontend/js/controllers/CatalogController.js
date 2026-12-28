@@ -49,7 +49,10 @@ export class CatalogController extends BaseController {
     try {
       const group = new URLSearchParams(window.location.search).get('group');
       const metadataTask = this.view.groupsPage ? Promise.resolve(null)
-        : productsApi.getCatalogFilters().catch(() => null);
+        : productsApi.getCatalogFilters().catch((err) => {
+          console.warn('[CatalogController] Failed to load catalog filters:', err);
+          return null;
+        });
       const [products, materialGroups] = await Promise.all([
         productsApi.listDetailedProducts(!this.view.groupsPage && group ? { category_id: group } : {}),
         productsApi.getMaterialGroups(),

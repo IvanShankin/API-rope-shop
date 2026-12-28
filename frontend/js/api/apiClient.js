@@ -1,4 +1,7 @@
 import { API_CONFIG } from './config.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('ApiClient');
 
 /**
  * Базовый HTTP-клиент для взаимодействия с бэкендом Rope-Pro-Line
@@ -51,6 +54,7 @@ export class ApiClient {
         if (!tokens?.access_token || !tokens?.refresh_token) throw new Error('Сервер не вернул обновлённую сессию.');
         this.setTokens(tokens.access_token, tokens.refresh_token);
       })().catch(error => {
+        log.warn('Session refresh failed', { status: error?.status, message: error?.message });
         // This backend returns 404 when the refresh token no longer exists.
         if ([401, 403, 404].includes(error.status)) {
           this.clearTokens();
@@ -181,6 +185,7 @@ export class ApiClient {
           return this.send(endpoint,{...options,retried:true});
         }
         const errorMessage = this.errorMessage(response.status, isJson ? responseData : null);
+        log.error(`${method} ${endpoint} failed`, { status: response.status, message: errorMessage });
 
         const error = new Error(errorMessage);
         error.status = response.status;
@@ -191,9 +196,11 @@ export class ApiClient {
       return responseData;
     } catch (err) {
       if (err.name === 'AbortError') {
+        log.error(`${method} ${endpoint} timed out`, { timeout });
         throw Object.assign(new Error('Сервер не ответил вовремя, проверьте соединение'), { network: true });
       }
       if (err instanceof TypeError) {
+        log.error(`${method} ${endpoint} network error`, { message: err.message });
         // fetch() бросает TypeError с разным текстом в разных браузерах, когда сервер недоступен.
         throw Object.assign(new Error('Нет связи с сервером, проверьте подключение к интернету'), { network: true, cause: err });
       }

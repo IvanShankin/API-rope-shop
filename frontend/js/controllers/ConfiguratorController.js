@@ -5,6 +5,9 @@ import { ConfiguratorView } from '../views/configurator/ConfiguratorView.js';
 import { configuratorApi } from '../api/configuratorApi.js';
 import { quoteApi } from '../api/quoteApi.js';
 import { QuoteCalculator, submitErrorMessage } from '../api/quoteCalculator.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('ConfiguratorController');
 
 export class ConfiguratorController extends BaseController {
   constructor() {
@@ -15,7 +18,10 @@ export class ConfiguratorController extends BaseController {
     this.sent = false;
     this.calculator = new QuoteCalculator({
       onResult: (quote, key) => this.model.setQuote(quote, key),
-      onError: (error, key) => this.model.setPriceError(error, key),
+      onError: (error, key) => {
+        log.error('Price calculation failed', error);
+        this.model.setPriceError(error, key);
+      },
     });
   }
 
@@ -69,6 +75,7 @@ export class ConfiguratorController extends BaseController {
       }
       this.view.setDataStatus('ready', '');
     } catch (error) {
+      log.error('Failed to load configurator data', error);
       this.view.setDataStatus('error', loadErrorMessage(error));
     } finally {
       this.loading = false;
@@ -95,6 +102,7 @@ export class ConfiguratorController extends BaseController {
         this.view.showSubmitSuccess(response);
       }
     } catch (error) {
+      log.error('Failed to submit quote request', error);
       this.view.showSubmitError(submitErrorMessage(error));
     } finally {
       this.submitting = false;

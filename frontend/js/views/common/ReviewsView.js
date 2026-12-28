@@ -30,9 +30,16 @@ export function initReviews(){
       status.textContent='';
       if(append)list.children[loaded-items.length]?.setAttribute('tabindex','-1'),list.children[loaded-items.length]?.focus({preventScroll:true});
     }
-    catch{
-      if(!append){list.hidden=true;more.hidden=true;}
-      status.textContent=append?t('Не удалось загрузить отзывы.'):'';
+    catch (err) {
+      console.error('[ReviewsView] Failed to load reviews:', err);
+      if (!append) { list.hidden = true; more.hidden = true; }
+      status.textContent = t('Не удалось загрузить отзывы.');
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'button button--ghost button--small';
+      retry.textContent = t('Повторить');
+      retry.addEventListener('click', () => load(append), { once: true });
+      status.append(' ', retry);
     }
     finally{loading=false;list.setAttribute('aria-busy','false');moreButton.disabled=false;}
   }

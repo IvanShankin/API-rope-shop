@@ -45,6 +45,11 @@ from src.modules.content_blocks.models import (
 )
 from src.modules.contact_requests.models import ContactRequest
 from src.modules.settings.models import Settings
+from src.modules.shipping.models import (
+    ShippingRate,
+    ShippingZone,
+    ShippingZoneCountry,
+)
 
 __all__ = [
     "User",
@@ -95,4 +100,7 @@ __all__ = [
     "ContentBlockTranslation",
     "ContactRequest",
     "Settings",
+    "ShippingZone",
+    "ShippingZoneCountry",
+    "ShippingRate",
 ]

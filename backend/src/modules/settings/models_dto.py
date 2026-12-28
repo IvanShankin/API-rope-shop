@@ -23,6 +23,13 @@ class SettingsResponseDTO(ORMDTO):
     contact_youtube: Optional[str] = None
     contact_tik_tok: Optional[str] = None
     site_url: Optional[str] = None
+    packaging_weight_g: int = 300
+    workshop_name: Optional[str] = None
+    workshop_street: Optional[str] = None
+    workshop_postal_code: Optional[str] = None
+    workshop_city: Optional[str] = None
+    workshop_country: Optional[str] = None
+    workshop_hours: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 
@@ -38,6 +45,13 @@ class SettingsPublicResponseDTO(ORMDTO):
     contact_youtube: Optional[str] = None
     contact_tik_tok: Optional[str] = None
     site_url: Optional[str] = None
+    packaging_weight_g: int = 300
+    workshop_name: Optional[str] = None
+    workshop_street: Optional[str] = None
+    workshop_postal_code: Optional[str] = None
+    workshop_city: Optional[str] = None
+    workshop_country: Optional[str] = None
+    workshop_hours: Optional[str] = None
 
 
 class SettingsUpdateDTO(BaseModel):
@@ -56,5 +70,12 @@ class SettingsUpdateDTO(BaseModel):
     contact_youtube: Optional[str] = None
     contact_tik_tok: Optional[str] = None
     site_url: Optional[str] = None
+    packaging_weight_g: Optional[int] = Field(None, ge=0, le=10000)
+    workshop_name: Optional[str] = Field(None, max_length=255)
+    workshop_street: Optional[str] = Field(None, max_length=255)
+    workshop_postal_code: Optional[str] = Field(None, max_length=50)
+    workshop_city: Optional[str] = Field(None, max_length=255)
+    workshop_country: Optional[str] = Field(None, max_length=100)
+    workshop_hours: Optional[str] = Field(None, max_length=255)
 
     model_config = ConfigDict(from_attributes=True)

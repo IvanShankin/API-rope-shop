@@ -328,6 +328,13 @@ class SiteSettingsDefaultConfig(BaseModel):
     contact_email: Optional[str] = None
     contact_phone: Optional[str] = None
     site_url: Optional[str] = None
+    packaging_weight_g: int = 300
+    workshop_name: Optional[str] = None
+    workshop_street: Optional[str] = None
+    workshop_postal_code: Optional[str] = None
+    workshop_city: Optional[str] = None
+    workshop_country: Optional[str] = None
+    workshop_hours: Optional[str] = None
 
     def to_dict(self) -> dict:
         return self.model_dump()
@@ -344,6 +351,13 @@ class SiteSettingsDefaultConfig(BaseModel):
             contact_email=os.getenv("CONTACT_EMAIL"),
             contact_phone=os.getenv("CONTACT_PHONE"),
             site_url=os.getenv("SITE_URL"),
+            packaging_weight_g=int(os.getenv("PACKAGING_WEIGHT_G", 300)),
+            workshop_name=os.getenv("WORKSHOP_NAME"),
+            workshop_street=os.getenv("WORKSHOP_STREET"),
+            workshop_postal_code=os.getenv("WORKSHOP_POSTAL_CODE"),
+            workshop_city=os.getenv("WORKSHOP_CITY"),
+            workshop_country=os.getenv("WORKSHOP_COUNTRY"),
+            workshop_hours=os.getenv("WORKSHOP_HOURS"),
         )
 
 

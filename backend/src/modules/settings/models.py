@@ -38,5 +38,14 @@ class Settings(Base):
     contact_tik_tok: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, default=None)
     site_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, default=None)
 
+    # Параметры доставки и адрес мастерской для давальческих канатов
+    packaging_weight_g: Mapped[int] = mapped_column(Integer, nullable=False, default=300, server_default="300")
+    workshop_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, default=None)
+    workshop_street: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, default=None)
+    workshop_postal_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True, default=None)
+    workshop_city: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, default=None)
+    workshop_country: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, default=None)
+    workshop_hours: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, default=None)
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

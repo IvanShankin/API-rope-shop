@@ -2,7 +2,7 @@ import enum
 from datetime import datetime
 from typing import TYPE_CHECKING, List
 
-from sqlalchemy import DateTime, String, Integer, func, Boolean, Enum, text
+from sqlalchemy import DateTime, String, Integer, func, Boolean, Enum, Index, text
 from sqlalchemy.orm import relationship, Mapped, mapped_column
 
 from src.core.database.database import Base
@@ -76,4 +76,8 @@ class User(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     refresh_tokens: Mapped[List["RefreshToken"]] = relationship("RefreshToken", back_populates="user")
+
+    __table_args__ = (
+        Index("uq_users_email_lower", func.lower(email), unique=True),
+    )
 

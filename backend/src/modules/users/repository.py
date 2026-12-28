@@ -1,4 +1,7 @@
-from sqlalchemy import select, or_, update
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.base.repository_model import BaseRepository
@@ -21,23 +24,32 @@ class UsersRepository(BaseRepository):
         return await self.get_by_id(User, user_id)
 
     async def get_user_by_username_or_email(self, username_or_email: str) -> User | None:
+        normalized = username_or_email.strip()
         result_db = await self.session.execute(
-            select(User)
-            .where(
+            select(User).where(
                 or_(
-                    User.username == username_or_email,
-                    User.email == username_or_email
+                    User.username == normalized,
+                    func.lower(User.email) == normalized.lower(),
                 )
             )
         )
         return result_db.scalar_one_or_none()
 
     async def get_user_by_email(self, email: str) -> User | None:
-        result_db = await self.session.execute(select(User).where(User.email == email))
+        normalized = email.strip().lower()
+        result_db = await self.session.execute(
+            select(User).where(func.lower(User.email) == normalized)
+        )
         return result_db.scalar_one_or_none()
 
     async def get_user_by_username(self, username: str) -> User | None:
         result_db = await self.session.execute(select(User).where(User.username == username))
+        return result_db.scalar_one_or_none()
+
+    async def get_user_by_google_sub(self, google_sub: str) -> User | None:
+        result_db = await self.session.execute(
+            select(User).where(User.google_sub == google_sub)
+        )
         return result_db.scalar_one_or_none()
 
     async def update_password(self, user_id: int, hashed_password: str) -> None:
@@ -49,3 +61,67 @@ class UsersRepository(BaseRepository):
             .execution_options(synchronize_session="fetch")
         )
         await self.session.execute(stmt)
+
+    async def update_last_login(self, user_id: int, logged_in_at: datetime) -> None:
+        """Обновляет время последнего входа пользователя."""
+        stmt = (
+            update(User)
+            .where(User.id == user_id)
+            .values(last_login_at=logged_in_at)
+            .execution_options(synchronize_session="fetch")
+        )
+        await self.session.execute(stmt)
+
+    async def mark_email_verified(self, user_id: int) -> None:
+        """Отмечает email пользователя как подтверждённый."""
+        stmt = (
+            update(User)
+            .where(User.id == user_id)
+            .values(email_verified=True)
+            .execution_options(synchronize_session="fetch")
+        )
+        await self.session.execute(stmt)
+
+    async def link_google_account(
+        self,
+        user_id: int,
+        google_sub: str,
+        reset_password: bool = False,
+        logged_in_at: datetime | None = None,
+        full_name_if_empty: str | None = None,
+    ) -> User | None:
+        """Привязывает Google аккаунт (google_sub) к существующему пользователю."""
+        values: dict[str, Any] = {
+            "google_sub": google_sub,
+            "email_verified": True,
+        }
+        if reset_password:
+            values["hashed_password"] = None
+        if logged_in_at is not None:
+            values["last_login_at"] = logged_in_at
+
+        stmt = (
+            update(User)
+            .where(User.id == user_id)
+            .values(**values)
+            .returning(User)
+            .execution_options(synchronize_session="fetch")
+        )
+        result = await self.session.execute(stmt)
+        user = result.scalar_one_or_none()
+        if user and not user.full_name and full_name_if_empty:
+            user.full_name = full_name_if_empty[:500]
+            await self.session.flush()
+        return user
+
+    async def update_profile(self, user_id: int, values: dict[str, Any]) -> User | None:
+        """Обновляет разрешённые поля профиля пользователя."""
+        stmt = (
+            update(User)
+            .where(User.id == user_id)
+            .values(**values)
+            .returning(User)
+            .execution_options(synchronize_session="fetch")
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()

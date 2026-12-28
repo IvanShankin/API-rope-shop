@@ -71,8 +71,16 @@ class RegisterUserRequestDTO(BaseModel):
     company_phone: str | None = Field(default=None, max_length=100)
     company_website: str | None = Field(default=None, max_length=1000)
     company_info: str | None = Field(default=None, max_length=10000)
+    captcha_token: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
 
     @field_validator("account_type")
     @classmethod
@@ -81,12 +89,61 @@ class RegisterUserRequestDTO(BaseModel):
             raise ValueError("Account type 'official' cannot be selected during registration")
         return value
 
-    @field_validator("vat_id")
+    @field_validator("vat_id", mode="before")
     @classmethod
-    def normalize_vat_id(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
+    def normalize_vat_id(cls, value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
         cleaned = value.strip().upper()
+        return cleaned or None
+
+    @field_validator("preferred_language", mode="before")
+    @classmethod
+    def normalize_language(cls, value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        cleaned = value.strip().lower()
+        return cleaned or None
+
+
+class UpdateUserProfileRequestDTO(BaseModel):
+    account_type: AccountType | None = None
+    full_name: str | None = Field(default=None, max_length=500)
+    phone: str | None = Field(default=None, max_length=100)
+    default_country_code: str | None = Field(default=None, max_length=2)
+    default_city: str | None = Field(default=None, max_length=800)
+    default_postal_code: str | None = Field(default=None, max_length=500)
+    default_street: str | None = Field(default=None, max_length=1000)
+    preferred_language: str | None = Field(default=None, max_length=100)
+    company_name: str | None = Field(default=None, max_length=1000)
+    vat_id: str | None = Field(default=None, max_length=50)
+    company_phone: str | None = Field(default=None, max_length=100)
+    company_website: str | None = Field(default=None, max_length=1000)
+    company_info: str | None = Field(default=None, max_length=10000)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("account_type")
+    @classmethod
+    def validate_account_type(cls, value: AccountType | None) -> AccountType | None:
+        if value == AccountType.OFFICIAL:
+            raise ValueError("Account type 'official' cannot be set via profile update")
+        return value
+
+    @field_validator("vat_id", "default_country_code", mode="before")
+    @classmethod
+    def normalize_upper_optional(cls, value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        cleaned = value.strip().upper()
+        return cleaned or None
+
+    @field_validator("preferred_language", mode="before")
+    @classmethod
+    def normalize_language(cls, value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        cleaned = value.strip().lower()
         return cleaned or None
 
 

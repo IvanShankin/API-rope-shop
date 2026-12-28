@@ -1,0 +1,98 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Rope-Pro-Line\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+# Quote request confirmation email
+msgid "quote_email.subject"
+msgstr "Order Confirmation {request_number} — {company_name}"
+
+msgid "quote_email.greeting"
+msgstr "Hello {name}!\n"
+
+msgid "quote_email.intro"
+msgstr "Thank you for choosing {company_name}."
+
+msgid "quote_email.registered"
+msgstr "Your request has been successfully registered with number: {request_number}"
+
+msgid "quote_email.total"
+msgstr "Total amount: {total_price:.2f} {currency}"
+
+msgid "quote_email.urgent"
+msgstr "⚡ Status: Urgent order (Priority production)"
+
+msgid "quote_email.ropes_header"
+msgstr "\nOrder items (Ropes):"
+
+msgid "quote_email.end_a"
+msgstr "End A"
+
+msgid "quote_email.end_b"
+msgstr "End B"
+
+msgid "quote_email.services_header"
+msgstr "\nServices & Splices:"
+
+msgid "quote_email.extras_header"
+msgstr "\nExtra options:"
+
+msgid "quote_email.comment_header"
+msgstr "\nYour comment:\n{comment}"
+
+msgid "quote_email.tracking_link"
+msgstr "\nYou can track the status of your order online here:\n{tracking_url}\n"
+
+msgid "quote_email.footer"
+msgstr "\nOur specialist will contact you shortly to confirm the details."
+
+msgid "quote_email.phone"
+msgstr "Phone: {phone}"
+
+msgid "quote_email.email"
+msgstr "Email: {email}"
+
+# Contact request confirmation email
+msgid "contact_email.subject"
+msgstr "Your inquiry #{contact_id} — {company_name}"
+
+msgid "contact_email.greeting"
+msgstr "Hello {name}!\n"
+
+msgid "contact_email.intro"
+msgstr "Thank you for contacting {company_name}."
+
+msgid "contact_email.registered"
+msgstr "Your message has been successfully received (Inquiry ID: #{contact_id})."
+
+msgid "contact_email.footer"
+msgstr "\nOur team will get back to you shortly."
+
+msgid "contact_email.phone"
+msgstr "Phone: {phone}"
+
+msgid "contact_email.email"
+msgstr "Email: {email}"
+
+# Password reset email
+msgid "password_reset.subject"
+msgstr "Reset your password — {company}"
+
+msgid "password_reset.text_body"
+msgstr "Hello,\n\nYou requested a password reset for your account.\nOpen this link to set a new password (valid for {minutes} minutes):\n{reset_url}\n\nIf you did not request this, please ignore this email.\n"
+
+msgid "password_reset.greeting"
+msgstr "Hello,"
+
+msgid "password_reset.intro"
+msgstr "You requested a password reset for your account. This link is valid for {minutes} minutes."
+
+msgid "password_reset.cta_label"
+msgstr "Set new password"
+
+msgid "password_reset.footer"
+msgstr "If you did not request this, please ignore this email."

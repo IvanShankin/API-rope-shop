@@ -137,8 +137,8 @@ class PathsConfig(BaseModel):
         work_photos = media / Path(f"work_photos{postscript}")
         charity_photos = media / Path(f"charity_photos{postscript}")
         temp = media / Path(f"temp{postscript}")
-        # Всегда указывает на src/locales (работает и локально, и внутри /app в Docker)
-        locales_dir = curr.parents[2] / "locales"
+        # Всегда указывает на backend/locales (или /app/locales внутри Docker)
+        locales_dir = curr.parents[3] / "locales"
 
         media.mkdir(exist_ok=True)
         products.mkdir(exist_ok=True)

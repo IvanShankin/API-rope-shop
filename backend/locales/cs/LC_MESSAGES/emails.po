@@ -1,0 +1,98 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Rope-Pro-Line\n"
+"Language: cs\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;\n"
+
+# Quote request confirmation email
+msgid "quote_email.subject"
+msgstr "Potvrzení poptávky {request_number} — {company_name}"
+
+msgid "quote_email.greeting"
+msgstr "Dobrý den, {name}!\n"
+
+msgid "quote_email.intro"
+msgstr "Děkujeme za vaši poptávku u společnosti {company_name}."
+
+msgid "quote_email.registered"
+msgstr "Vaše poptávka byla úspěšně zaregistrována pod číslem: {request_number}"
+
+msgid "quote_email.total"
+msgstr "Celková částka: {total_price:.2f} {currency}"
+
+msgid "quote_email.urgent"
+msgstr "⚡ Stav: Spěšná objednávka (přednostní výroba)"
+
+msgid "quote_email.ropes_header"
+msgstr "\nPřehled objednávky (lana):"
+
+msgid "quote_email.end_a"
+msgstr "Konec A"
+
+msgid "quote_email.end_b"
+msgstr "Konec B"
+
+msgid "quote_email.services_header"
+msgstr "\nSlužby a zapletení:"
+
+msgid "quote_email.extras_header"
+msgstr "\nDoplňkové možnosti:"
+
+msgid "quote_email.comment_header"
+msgstr "\nVáš komentář k poptávce:\n{comment}"
+
+msgid "quote_email.tracking_link"
+msgstr "\nAktuální stav vaší objednávky můžete sledovat online zde:\n{tracking_url}\n"
+
+msgid "quote_email.footer"
+msgstr "\nNáš specialista vás bude brzy kontaktovat pro upřesnění detailů."
+
+msgid "quote_email.phone"
+msgstr "Telefon: {phone}"
+
+msgid "quote_email.email"
+msgstr "E-mail: {email}"
+
+# Contact request confirmation email
+msgid "contact_email.subject"
+msgstr "Vaše zpráva #{contact_id} — {company_name}"
+
+msgid "contact_email.greeting"
+msgstr "Dobrý den, {name}!\n"
+
+msgid "contact_email.intro"
+msgstr "Děkujeme za kontaktování společnosti {company_name}."
+
+msgid "contact_email.registered"
+msgstr "Vaše zpráva byla úspěšně přijata (číslo zprávy: #{contact_id})."
+
+msgid "contact_email.footer"
+msgstr "\nNáš tým vás bude brzy kontaktovat."
+
+msgid "contact_email.phone"
+msgstr "Telefon pro dotazy: {phone}"
+
+msgid "contact_email.email"
+msgstr "E-mail podpory: {email}"
+
+# Password reset email
+msgid "password_reset.subject"
+msgstr "Obnovení hesla — {company}"
+
+msgid "password_reset.text_body"
+msgstr "Dobrý den,\n\npožádali jste o obnovení hesla ke svému účtu.\nOtevřete tento odkaz pro nastavení nového hesla (platný {minutes} minut):\n{reset_url}\n\nPokud jste o obnovení nepožádali, tento e-mail prosím ignorujte.\n"
+
+msgid "password_reset.greeting"
+msgstr "Dobrý den,"
+
+msgid "password_reset.intro"
+msgstr "Požádali jste o obnovení hesla ke svému účtu. Odkaz je platný {minutes} minut."
+
+msgid "password_reset.cta_label"
+msgstr "Nastavit nové heslo"
+
+msgid "password_reset.footer"
+msgstr "Pokud jste o obnovení nepožádali, tento e-mail prosím ignorujte."

@@ -318,6 +318,7 @@ class AuthService:
             reset_url=reset_url,
             expires_minutes=expires_minutes,
             lang=lang,
+            localedir=self.config.paths.locales_dir,
         )
 
         try:

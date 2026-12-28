@@ -1,0 +1,98 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Rope-Pro-Line\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+# Quote request confirmation email
+msgid "quote_email.subject"
+msgstr "Auftragsbestätigung {request_number} — {company_name}"
+
+msgid "quote_email.greeting"
+msgstr "Hallo {name}!\n"
+
+msgid "quote_email.intro"
+msgstr "Vielen Dank für Ihre Anfrage bei {company_name}."
+
+msgid "quote_email.registered"
+msgstr "Ihre Anfrage wurde erfolgreich unter der Nummer {request_number} registriert."
+
+msgid "quote_email.total"
+msgstr "Gesamtbetrag: {total_price:.2f} {currency}"
+
+msgid "quote_email.urgent"
+msgstr "⚡ Status: Dringende Bestellung (Express-Fertigung)"
+
+msgid "quote_email.ropes_header"
+msgstr "\nBestellübersicht (Seile):"
+
+msgid "quote_email.end_a"
+msgstr "Ende A"
+
+msgid "quote_email.end_b"
+msgstr "Ende B"
+
+msgid "quote_email.services_header"
+msgstr "\nDienstleistungen & Spleiße:"
+
+msgid "quote_email.extras_header"
+msgstr "\nZusatzoptionen:"
+
+msgid "quote_email.comment_header"
+msgstr "\nIhr Kommentar zur Anfrage:\n{comment}"
+
+msgid "quote_email.tracking_link"
+msgstr "\nDen aktuellen Status Ihrer Bestellung können Sie hier einsehen:\n{tracking_url}\n"
+
+msgid "quote_email.footer"
+msgstr "\nUnser Kundenservice wird sich in Kürze mit Ihnen in Verbindung setzen."
+
+msgid "quote_email.phone"
+msgstr "Telefon: {phone}"
+
+msgid "quote_email.email"
+msgstr "E-Mail: {email}"
+
+# Contact request confirmation email
+msgid "contact_email.subject"
+msgstr "Ihre Kontaktanfrage #{contact_id} — {company_name}"
+
+msgid "contact_email.greeting"
+msgstr "Hallo {name}!\n"
+
+msgid "contact_email.intro"
+msgstr "Vielen Dank für Ihre Anfrage bei {company_name}."
+
+msgid "contact_email.registered"
+msgstr "Ihre Nachricht wurde erfolgreich empfangen (Vorgangsnummer: #{contact_id})."
+
+msgid "contact_email.footer"
+msgstr "\nUnser Team wird sich in Kürze mit Ihnen in Verbindung setzen."
+
+msgid "contact_email.phone"
+msgstr "Telefon: {phone}"
+
+msgid "contact_email.email"
+msgstr "E-Mail: {email}"
+
+# Password reset email
+msgid "password_reset.subject"
+msgstr "Passwort zurücksetzen — {company}"
+
+msgid "password_reset.text_body"
+msgstr "Hallo,\n\nSie haben das Zurücksetzen Ihres Passworts angefordert.\nÖffnen Sie diesen Link, um ein neues Passwort festzulegen (gültig für {minutes} Minuten):\n{reset_url}\n\nWenn Sie dies nicht angefordert haben, ignorieren Sie diese E-Mail bitte.\n"
+
+msgid "password_reset.greeting"
+msgstr "Hallo,"
+
+msgid "password_reset.intro"
+msgstr "Sie haben das Zurücksetzen Ihres Passworts angefordert. Der Link ist {minutes} Minuten gültig."
+
+msgid "password_reset.cta_label"
+msgstr "Neues Passwort festlegen"
+
+msgid "password_reset.footer"
+msgstr "Wenn Sie dies nicht angefordert haben, ignorieren Sie diese E-Mail bitte."

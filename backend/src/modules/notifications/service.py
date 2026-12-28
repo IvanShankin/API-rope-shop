@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Optional, Tuple
 
 from src.core.config.config import Config
+from src.core.i18n import get_text, normalize_language
 from src.modules.notifications.models_dto import TestNotificationResponseDTO
 from src.modules.senders.email_service import EmailSenderService
 from src.modules.senders.exception import (
@@ -23,146 +24,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-EMAIL_TRANSLATIONS = {
-    "ger": {
-        "subject": "Auftragsbestätigung {request_number} — {company_name}",
-        "greeting": "Hallo {name}!\n",
-        "intro": "Vielen Dank für Ihre Anfrage bei {company_name}.",
-        "registered": "Ihre Anfrage wurde erfolgreich unter der Nummer {request_number} registriert.",
-        "total": "Gesamtbetrag: {total_price:.2f} {currency}",
-        "urgent": "⚡ Status: Dringende Bestellung (Express-Fertigung)",
-        "ropes_header": "\nBestellübersicht (Seile):",
-        "end_a": "Ende A",
-        "end_b": "Ende B",
-        "services_header": "\nDienstleistungen & Spleiße:",
-        "extras_header": "\nZusatzoptionen:",
-        "comment_header": "\nIhr Kommentar zur Anfrage:\n{comment}",
-        "tracking_link": "\nDen aktuellen Status Ihrer Bestellung können Sie hier einsehen:\n{tracking_url}\n",
-        "footer": "\nUnser Kundenservice wird sich in Kürze mit Ihnen in Verbindung setzen.",
-        "phone": "Telefon: {phone}",
-        "email": "E-Mail: {email}",
-    },
-    "eng": {
-        "subject": "Order Confirmation {request_number} — {company_name}",
-        "greeting": "Hello {name}!\n",
-        "intro": "Thank you for choosing {company_name}.",
-        "registered": "Your request has been successfully registered with number: {request_number}",
-        "total": "Total amount: {total_price:.2f} {currency}",
-        "urgent": "⚡ Status: Urgent order (Priority production)",
-        "ropes_header": "\nOrder items (Ropes):",
-        "end_a": "End A",
-        "end_b": "End B",
-        "services_header": "\nServices & Splices:",
-        "extras_header": "\nExtra options:",
-        "comment_header": "\nYour comment:\n{comment}",
-        "tracking_link": "\nYou can track the status of your order online here:\n{tracking_url}\n",
-        "footer": "\nOur specialist will contact you shortly to confirm the details.",
-        "phone": "Phone: {phone}",
-        "email": "Email: {email}",
-    },
-    "rus": {
-        "subject": "Подтверждение заявки {request_number} — {company_name}",
-        "greeting": "Здравствуйте, {name}!\n",
-        "intro": "Благодарим вас за обращение в компанию {company_name}.",
-        "registered": "Ваша заявка успешно зарегистрирована под номером: {request_number}",
-        "total": "Итоговая сумма: {total_price:.2f} {currency}",
-        "urgent": "⚡ Статус: Срочный заказ (приоритетное изготовление)",
-        "ropes_header": "\nСостав заказа (канаты):",
-        "end_a": "Конец A",
-        "end_b": "Конец B",
-        "services_header": "\nУслуги и заделки:",
-        "extras_header": "\nДополнительные опции:",
-        "comment_header": "\nВаш комментарий к заявке:\n{comment}",
-        "tracking_link": "\nОтследить актуальный статус вашего заказа онлайн вы можете по ссылке:\n{tracking_url}\n",
-        "footer": "\nНаш специалист свяжется с вами в ближайшее время.",
-        "phone": "Телефон для справок: {phone}",
-        "email": "Email поддержки: {email}",
-    },
-    "ces": {
-        "subject": "Potvrzení poptávky {request_number} — {company_name}",
-        "greeting": "Dobrý den, {name}!\n",
-        "intro": "Děkujeme za vaši poptávku u společnosti {company_name}.",
-        "registered": "Vaše poptávka byla úspěšně zaregistrována pod číslem: {request_number}",
-        "total": "Celková částka: {total_price:.2f} {currency}",
-        "urgent": "⚡ Stav: Spěšná objednávka (přednostní výroba)",
-        "ropes_header": "\nPřehled objednávky (lana):",
-        "end_a": "Konec A",
-        "end_b": "Konec B",
-        "services_header": "\nSlužby a zapletení:",
-        "extras_header": "\nDoplňkové možnosti:",
-        "comment_header": "\nVáš komentář k poptávce:\n{comment}",
-        "tracking_link": "\nAktuální stav vaší objednávky můžete sledovat online zde:\n{tracking_url}\n",
-        "footer": "\nNáš specialista vás bude brzy kontaktovat pro upřesnění detailů.",
-        "phone": "Telefon: {phone}",
-        "email": "E-mail: {email}",
-    },
-    "fra": {
-        "subject": "Confirmation de votre demande {request_number} — {company_name}",
-        "greeting": "Bonjour {name} !\n",
-        "intro": "Merci pour votre demande auprès de {company_name}.",
-        "registered": "Votre demande a bien été enregistrée sous le numéro : {request_number}",
-        "total": "Montant total : {total_price:.2f} {currency}",
-        "urgent": "⚡ Statut : Commande urgente (fabrication prioritaire)",
-        "ropes_header": "\nRécapitulatif de la commande (cordages) :",
-        "end_a": "Extrémité A",
-        "end_b": "Extrémité B",
-        "services_header": "\nPrestations & épissures :",
-        "extras_header": "\nOptions supplémentaires :",
-        "comment_header": "\nVotre commentaire sur la demande :\n{comment}",
-        "tracking_link": "\nVous pouvez suivre l\'état de votre commande en ligne à l\'adresse suivante :\n{tracking_url}\n",
-        "footer": "\nNotre spécialiste vous contactera très prochainement pour préciser les détails.",
-        "phone": "Téléphone : {phone}",
-        "email": "E-mail : {email}",
-    },
-}
-
-CONTACT_EMAIL_TRANSLATIONS = {
-    "ger": {
-        "subject": "Ihre Kontaktanfrage #{contact_id} — {company_name}",
-        "greeting": "Hallo {name}!\n",
-        "intro": "Vielen Dank für Ihre Anfrage bei {company_name}.",
-        "registered": "Ihre Nachricht wurde erfolgreich empfangen (Vorgangsnummer: #{contact_id}).",
-        "footer": "\nUnser Team wird sich in Kürze mit Ihnen in Verbindung setzen.",
-        "phone": "Telefon: {phone}",
-        "email": "E-Mail: {email}",
-    },
-    "eng": {
-        "subject": "Your inquiry #{contact_id} — {company_name}",
-        "greeting": "Hello {name}!\n",
-        "intro": "Thank you for contacting {company_name}.",
-        "registered": "Your message has been successfully received (Inquiry ID: #{contact_id}).",
-        "footer": "\nOur team will get back to you shortly.",
-        "phone": "Phone: {phone}",
-        "email": "Email: {email}",
-    },
-    "rus": {
-        "subject": "Ваше обращение #{contact_id} — {company_name}",
-        "greeting": "Здравствуйте, {name}!\n",
-        "intro": "Благодарим вас за обращение в компанию {company_name}.",
-        "registered": "Ваше сообщение успешно получено (номер обращения: #{contact_id}).",
-        "footer": "\nНаш специалист свяжется с вами в ближайшее время.",
-        "phone": "Телефон для справок: {phone}",
-        "email": "Email поддержки: {email}",
-    },
-    "ces": {
-        "subject": "Vaše zpráva #{contact_id} — {company_name}",
-        "greeting": "Dobrý den, {name}!\n",
-        "intro": "Děkujeme za kontaktování společnosti {company_name}.",
-        "registered": "Vaše zpráva byla úspěšně přijata (číslo zprávy: #{contact_id}).",
-        "footer": "\nNáš tým vás bude brzy kontaktovat.",
-        "phone": "Telefon pro dotazy: {phone}",
-        "email": "E-mail podpory: {email}",
-    },
-    "fra": {
-        "subject": "Votre message #{contact_id} — {company_name}",
-        "greeting": "Bonjour {name} !\n",
-        "intro": "Merci d\'avoir contacté {company_name}.",
-        "registered": "Votre message a bien été reçu (numéro de dossier : #{contact_id}).",
-        "footer": "\nNotre équipe vous répondra dans les plus brefs délais.",
-        "phone": "Téléphone pour renseignements : {phone}",
-        "email": "E-mail d\'assistance : {email}",
-    },
-}
+EMAILS_DOMAIN = "emails"
 
 
 class NotificationService:
@@ -270,20 +132,13 @@ class NotificationService:
 
         return True, None
 
+    def _email_text(self, lang: str, key: str, **kwargs) -> str:
+        locales_dir = getattr(getattr(self.config, "paths", None), "locales_dir", None)
+        return get_text(lang, EMAILS_DOMAIN, key, localedir=locales_dir, **kwargs)
+
     @staticmethod
-    def _normalize_locale(locale_val: Optional[str]) -> str:
-        if not locale_val:
-            return "ger"
-        normalized = str(locale_val).lower().strip()
-        if normalized in ("ru", "rus"):
-            return "rus"
-        if normalized in ("en", "eng"):
-            return "eng"
-        if normalized in ("cs", "ces"):
-            return "ces"
-        if normalized in ("fr", "fra", "fre"):
-            return "fra"
-        return "ger"
+    def _normalize_locale(locale_val: Optional[str], default: str = "de") -> str:
+        return normalize_language(locale_val, default=default)
 
     async def notify_new_quote_request(
         self,
@@ -355,37 +210,43 @@ class NotificationService:
         ):
             return False
 
-        lang = self._normalize_locale(getattr(quote, "locale", None))
-        t = EMAIL_TRANSLATIONS.get(lang, EMAIL_TRANSLATIONS["ger"])
+        lang = self._normalize_locale(getattr(quote, "locale", None), default="de")
 
         currency_val = quote.currency.value if hasattr(quote.currency, "value") else str(quote.currency)
         safe_name = " ".join(quote.name.split())[:100]
         lines = [
-            t["greeting"].format(name=safe_name),
-            t["intro"].format(company_name=settings.company_name),
-            t["registered"].format(request_number=quote.request_number),
-            t["total"].format(total_price=quote.total_price, currency=currency_val),
+            self._email_text(lang, "quote_email.greeting", name=safe_name),
+            self._email_text(lang, "quote_email.intro", company_name=settings.company_name),
+            self._email_text(lang, "quote_email.registered", request_number=quote.request_number),
+            self._email_text(
+                lang,
+                "quote_email.total",
+                total_price=quote.total_price,
+                currency=currency_val,
+            ),
         ]
 
         if quote.is_urgent:
-            lines.append(t["urgent"])
+            lines.append(self._email_text(lang, "quote_email.urgent"))
 
         if quote.rope_items:
-            lines.append(t["ropes_header"])
+            lines.append(self._email_text(lang, "quote_email.ropes_header"))
+            end_a_label = self._email_text(lang, "quote_email.end_a")
+            end_b_label = self._email_text(lang, "quote_email.end_b")
             for idx, item in enumerate(quote.rope_items, 1):
                 item_line = (
                     f"  {idx}. {item.product_name_snapshot} ({item.color_name_snapshot}), "
                     f"{item.diameter_mm} mm, {item.length_m} m"
                 )
                 if item.end_a_name_snapshot:
-                    item_line += f" | {t['end_a']}: {item.end_a_name_snapshot}"
+                    item_line += f" | {end_a_label}: {item.end_a_name_snapshot}"
                 if item.end_b_name_snapshot:
-                    item_line += f" | {t['end_b']}: {item.end_b_name_snapshot}"
+                    item_line += f" | {end_b_label}: {item.end_b_name_snapshot}"
                 item_line += f" — {item.total_cost:.2f} {currency_val}"
                 lines.append(item_line)
 
         if quote.service_items:
-            lines.append(t["services_header"])
+            lines.append(self._email_text(lang, "quote_email.services_header"))
             for idx, srv in enumerate(quote.service_items, 1):
                 lines.append(
                     f"  {idx}. {srv.service_name_snapshot} ({srv.material_name_snapshot}), "
@@ -393,12 +254,11 @@ class NotificationService:
                 )
 
         if quote.extra_items:
-            lines.append(t["extras_header"])
+            lines.append(self._email_text(lang, "quote_email.extras_header"))
             for idx, extra in enumerate(quote.extra_items, 1):
                 lines.append(
                     f"  {idx}. {extra.name_snapshot} x{extra.quantity} — {extra.total_cost:.2f} {currency_val}"
                 )
-
 
         site_url = settings.site_url or getattr(getattr(self.config, "default_site_settings", None), "site_url", "") or ""
         tracking_token = getattr(quote, "tracking_token", None)
@@ -408,16 +268,17 @@ class NotificationService:
                 request_number=quote.request_number,
                 token=tracking_token,
             )
-            if "tracking_link" in t:
-                lines.append(t["tracking_link"].format(tracking_url=tracking_url))
+            lines.append(self._email_text(lang, "quote_email.tracking_link", tracking_url=tracking_url))
 
-        lines.append(t["footer"])
+        lines.append(self._email_text(lang, "quote_email.footer"))
         if settings.contact_phone:
-            lines.append(t["phone"].format(phone=settings.contact_phone))
+            lines.append(self._email_text(lang, "quote_email.phone", phone=settings.contact_phone))
         if settings.contact_email:
-            lines.append(t["email"].format(email=settings.contact_email))
+            lines.append(self._email_text(lang, "quote_email.email", email=settings.contact_email))
 
-        subject = t["subject"].format(
+        subject = self._email_text(
+            lang,
+            "quote_email.subject",
             request_number=quote.request_number,
             company_name=settings.company_name,
         )
@@ -678,22 +539,26 @@ class NotificationService:
             return False
 
         contact_locale = getattr(contact, "locale", None)
-        lang = self._normalize_locale(contact_locale) if contact_locale else "rus"
-        t = CONTACT_EMAIL_TRANSLATIONS.get(lang, CONTACT_EMAIL_TRANSLATIONS["rus"])
+        lang = self._normalize_locale(contact_locale, default="ru") if contact_locale else "ru"
         company_name = settings.company_name or "Rope Shop"
 
-        subject = t["subject"].format(contact_id=contact.id, company_name=company_name)
+        subject = self._email_text(
+            lang,
+            "contact_email.subject",
+            contact_id=contact.id,
+            company_name=company_name,
+        )
         safe_name = " ".join(contact.name.split())[:100]
         lines = [
-            t["greeting"].format(name=safe_name),
-            t["intro"].format(company_name=company_name),
-            t["registered"].format(contact_id=contact.id),
-            t["footer"],
+            self._email_text(lang, "contact_email.greeting", name=safe_name),
+            self._email_text(lang, "contact_email.intro", company_name=company_name),
+            self._email_text(lang, "contact_email.registered", contact_id=contact.id),
+            self._email_text(lang, "contact_email.footer"),
         ]
         if settings.contact_phone:
-            lines.append(t["phone"].format(phone=settings.contact_phone))
+            lines.append(self._email_text(lang, "contact_email.phone", phone=settings.contact_phone))
         if settings.contact_email:
-            lines.append(t["email"].format(email=settings.contact_email))
+            lines.append(self._email_text(lang, "contact_email.email", email=settings.contact_email))
 
         body = "\n".join(lines)
 

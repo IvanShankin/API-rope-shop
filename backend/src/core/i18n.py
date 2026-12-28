@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 SUPPORTED_LANGUAGES: Tuple[str, ...] = ("de", "en", "ru", "cs", "fr")
 DEFAULT_LANGUAGE: str = "de"
-DEFAULT_LOCALES_DIR: Path = Path(__file__).resolve().parents[1] / "locales"
+DEFAULT_LOCALES_DIR: Path = Path(__file__).resolve().parents[2] / "locales"
 
 _LOCALE_ALIASES: dict[str, str] = {
     "de": "de",
@@ -37,7 +37,7 @@ def normalize_language(
     Приводит код языка (2-буквенный, 3-буквенный ISO из Language enum или тег вида 'de-DE')
     к значению из SUPPORTED_LANGUAGES. При неизвестном значении возвращает default.
     """
-    fallback = _LOCALE_ALIASES.get(default.strip().lower(), DEFAULT_LANGUAGE)
+    fallback = _LOCALE_ALIASES.get(default.strip().lower(), default)
     if language is None:
         return fallback
 

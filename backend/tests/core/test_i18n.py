@@ -156,12 +156,38 @@ def test_broken_placeholder_in_translation_falls_back_safely(tmp_path: Path):
     assert get_text("de", "emails", "Hello {name}", localedir=tmp_path, name="Anna") == "Hello Anna"
 
 
-def test_paths_config_exposes_src_locales_dir():
+def test_paths_config_exposes_backend_locales_dir():
     import shutil
 
     config = create_config(postscript_for_paths="_tests")
     try:
         assert config.paths.locales_dir.name == "locales"
-        assert config.paths.locales_dir.parent.name == "src"
+        assert config.paths.locales_dir.parent.name == "backend"
+        assert config.paths.locales_dir.exists()
     finally:
         shutil.rmtree(config.paths.media, ignore_errors=True)
+
+
+def test_real_backend_locales_have_all_email_keys():
+    from src.tools.compile_locales import parse_po_file
+
+    locales_dir = Path(__file__).resolve().parents[2] / "locales"
+    expected_keys: set[bytes] | None = None
+
+    for lang in SUPPORTED_LANGUAGES:
+        po_path = locales_dir / lang / "LC_MESSAGES" / "emails.po"
+        mo_path = locales_dir / lang / "LC_MESSAGES" / "emails.mo"
+        assert po_path.exists(), f"Missing {po_path}"
+        assert mo_path.exists(), f"Missing {mo_path}"
+
+        entries = parse_po_file(po_path)
+        keys = {k for k in entries if k != b""}
+        if expected_keys is None:
+            expected_keys = keys
+        else:
+            assert keys == expected_keys, f"Key mismatch in {lang}"
+
+        # Проверяем, что реальный .mo загружается и не возвращает сырой ключ
+        assert get_text(lang, "emails", "password_reset.subject", localedir=locales_dir, company="RPL") != "password_reset.subject"
+        assert get_text(lang, "emails", "quote_email.subject", localedir=locales_dir, request_number="1", company_name="RPL") != "quote_email.subject"
+        assert get_text(lang, "emails", "contact_email.subject", localedir=locales_dir, contact_id=1, company_name="RPL") != "contact_email.subject"

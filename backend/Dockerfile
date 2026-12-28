@@ -27,6 +27,7 @@ RUN useradd --create-home --shell /bin/bash appuser
 
 COPY --chown=appuser:appuser alembic.ini .
 COPY --chown=appuser:appuser src ./src
+COPY --chown=appuser:appuser locales ./locales
 
 # Нужны права на /app, чтобы PathsConfig.build() мог создать /app/media
 RUN mkdir -p /app/media && chown appuser:appuser /app /app/media

@@ -9,9 +9,5 @@ class UserAlreadyExists(ServiceException):
     pass
 
 
-# Backward compatibility alias
-UserAlreadyExit = UserAlreadyExists
-
-
 class IncorrectPassword(ValidationError):
     default_message = "Incorrect current password"

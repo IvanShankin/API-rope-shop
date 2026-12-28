@@ -36,7 +36,7 @@ from src.modules.auth.exception import (
     UserInactive,
 )
 from src.modules.handlers_files.exception import FileTooLarge, InvalidImageFormat
-from src.modules.users.exception import IncorrectPassword
+from src.modules.users.exception import IncorrectPassword, UserAlreadyExists
 from src.modules.quote_requests.exception import (
     QuoteRequestValidationError,
     ColorNotAllowedForProduct,
@@ -199,6 +199,10 @@ def register_exception_handlers(app: FastAPI):
         return JSONResponse(status_code=404, content={"detail": str(exc)})
 
     # ==================== 409 Conflict ====================
+    @app.exception_handler(UserAlreadyExists)
+    async def user_already_exists_handler(request, exc):
+        return JSONResponse(status_code=409, content={"detail": "conflict user already exists"})
+
     @app.exception_handler(IntegrityError)
     async def integrity_error_handler(request, exc):
         return JSONResponse(status_code=409, content={"detail": "conflict with the current state of the resource"})

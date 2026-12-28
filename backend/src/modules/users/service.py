@@ -5,7 +5,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.modules.base.exception import ServiceException
 from src.modules.users.exception import (
     UserAlreadyExists,
-    UserAlreadyExit,
     UserNotFound,
     IncorrectPassword,
 )

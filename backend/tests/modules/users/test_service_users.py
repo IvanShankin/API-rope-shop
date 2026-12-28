@@ -5,7 +5,6 @@ from src.modules.users.repository import UsersRepository
 from src.modules.users.service import UsersService
 from src.modules.users.exception import (
     UserAlreadyExists,
-    UserAlreadyExit,
     IncorrectPassword,
     UserNotFound,
 )
@@ -58,7 +57,7 @@ async def test_create_user_duplicate_email_raises(session_db):
             )
         )
     # Check backward compatibility alias
-    assert isinstance(exc_info.value, UserAlreadyExit)
+    assert isinstance(exc_info.value, UserAlreadyExists)
 
 
 @pytest.mark.asyncio
@@ -86,7 +85,7 @@ async def test_create_user_duplicate_username_raises(session_db):
                 password="secret_password123",
             )
         )
-    assert isinstance(exc_info.value, UserAlreadyExit)
+    assert isinstance(exc_info.value, UserAlreadyExists)
 
 
 @pytest.mark.asyncio

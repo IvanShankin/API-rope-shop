@@ -25,6 +25,8 @@ class Config:
         self.default_site_settings: SiteSettingsDefaultConfig = SiteSettingsDefaultConfig.build()
         self.order_tracking: OrderTrackingConfig = OrderTrackingConfig.build()
         self.rate_limit: RateLimitConfig = RateLimitConfig.build()
+        self.google_oauth: GoogleOAuthConfig = GoogleOAuthConfig.build(self.env)
+        self.auth_security: AuthSecurityConfig = AuthSecurityConfig.build()
 
 
 class EnvConfig(BaseModel):
@@ -39,6 +41,9 @@ class EnvConfig(BaseModel):
     redis_host: str
     redis_port: int
     redis_url: str
+
+    google_client_id: str
+    google_client_secret: str
 
     mode: str
 
@@ -59,6 +64,9 @@ class EnvConfig(BaseModel):
             redis_host=redis_host,
             redis_port=redis_port,
             redis_url=f"redis://{redis_host}:{redis_port}",
+
+            google_client_id=os.environ['GOOGLE_CLIENT_ID'],
+            google_client_secret=os.environ['GOOGLE_CLIENT_SECRET'],
 
             mode=os.environ['MODE']
         )
@@ -364,3 +372,88 @@ class RateLimitConfig(BaseModel):
             proxies = [p.strip() for p in raw.split(",") if p.strip()]
             return cls(trusted_proxies=proxies)
         return cls()
+
+
+DEFAULT_GOOGLE_ALLOWED_REDIRECT_URIS: List[str] = [
+    "https://rope-pro-line.com/api/auth/google/callback",
+    "https://www.rope-pro-line.com/api/auth/google/callback",
+    "http://localhost:8080/api/auth/google/callback",
+    "http://localhost:8018/auth/google/callback",
+]
+
+
+class GoogleOAuthConfig(BaseModel):
+    client_id: str
+    client_secret: str
+    redirect_uri: Optional[str] = None
+    allowed_redirect_uris: List[str] = DEFAULT_GOOGLE_ALLOWED_REDIRECT_URIS
+    state_ttl_seconds: int = 600
+    exchange_code_ttl_seconds: int = 60
+    frontend_callback_path: str = "/auth/"
+    default_frontend_url: str = "http://localhost:8080"
+
+    @property
+    def is_configured(self) -> bool:
+        return bool(self.client_id and self.client_secret)
+
+    @classmethod
+    def build(cls, conf_env: EnvConfig) -> "GoogleOAuthConfig":
+        explicit_redirect = os.getenv("GOOGLE_REDIRECT_URI", "").strip() or None
+        raw_allowed = os.getenv("GOOGLE_ALLOWED_REDIRECT_URIS", "").strip()
+        allowed = (
+            [u.strip() for u in raw_allowed.split(",") if u.strip()]
+            if raw_allowed
+            else list(DEFAULT_GOOGLE_ALLOWED_REDIRECT_URIS)
+        )
+        if explicit_redirect and explicit_redirect not in allowed:
+            allowed.append(explicit_redirect)
+
+        callback_path = os.getenv("GOOGLE_FRONTEND_CALLBACK_PATH", "/auth/").strip() or "/auth/"
+        if not callback_path.startswith("/") or callback_path.startswith("//"):
+            callback_path = "/auth/"
+
+        default_frontend_url = (
+            os.getenv("FRONTEND_URL")
+            or os.getenv("SITE_URL")
+            or "http://localhost:8080"
+        ).strip().rstrip("/")
+
+        return cls(
+            client_id=conf_env.google_client_id,
+            client_secret=conf_env.google_client_secret,
+            redirect_uri=explicit_redirect,
+            allowed_redirect_uris=allowed,
+            state_ttl_seconds=int(os.getenv("GOOGLE_STATE_TTL_SECONDS", 600)),
+            exchange_code_ttl_seconds=int(os.getenv("GOOGLE_EXCHANGE_CODE_TTL_SECONDS", 60)),
+            frontend_callback_path=callback_path,
+            default_frontend_url=default_frontend_url,
+        )
+
+
+class AuthSecurityConfig(BaseModel):
+    login_max_attempts_per_ip_id: int = 5
+    login_lockout_seconds_ip_id: int = 900
+    login_max_attempts_per_id: int = 20
+    login_lockout_seconds_id: int = 3600
+    password_reset_token_expire_minutes: int = 60
+    forgot_password_cooldown_seconds: int = 60
+    turnstile_secret_key: str = ""
+    frontend_url: Optional[str] = None
+
+    @property
+    def is_turnstile_configured(self) -> bool:
+        return bool(self.turnstile_secret_key)
+
+    @classmethod
+    def build(cls) -> "AuthSecurityConfig":
+        frontend_url = (os.getenv("FRONTEND_URL") or os.getenv("SITE_URL") or "").strip().rstrip("/") or None
+        return cls(
+            login_max_attempts_per_ip_id=int(os.getenv("LOGIN_MAX_ATTEMPTS_PER_IP_ID", 5)),
+            login_lockout_seconds_ip_id=int(os.getenv("LOGIN_LOCKOUT_SECONDS_IP_ID", 900)),
+            login_max_attempts_per_id=int(os.getenv("LOGIN_MAX_ATTEMPTS_PER_ID", 20)),
+            login_lockout_seconds_id=int(os.getenv("LOGIN_LOCKOUT_SECONDS_ID", 3600)),
+            password_reset_token_expire_minutes=int(os.getenv("PASSWORD_RESET_TOKEN_EXPIRE_MINUTES", 60)),
+            forgot_password_cooldown_seconds=int(os.getenv("FORGOT_PASSWORD_COOLDOWN_SECONDS", 60)),
+            turnstile_secret_key=os.getenv("TURNSTILE_SECRET_KEY", "").strip(),
+            frontend_url=frontend_url,
+        )

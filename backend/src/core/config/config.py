@@ -117,6 +117,7 @@ class PathsConfig(BaseModel):
     work_photos: Path
     charity_photos: Path
     temp: Path
+    locales_dir: Path
 
     @classmethod
     def build(cls, postscript: Optional[str] = '') -> "PathsConfig":
@@ -136,6 +137,8 @@ class PathsConfig(BaseModel):
         work_photos = media / Path(f"work_photos{postscript}")
         charity_photos = media / Path(f"charity_photos{postscript}")
         temp = media / Path(f"temp{postscript}")
+        # Всегда указывает на src/locales (работает и локально, и внутри /app в Docker)
+        locales_dir = curr.parents[2] / "locales"
 
         media.mkdir(exist_ok=True)
         products.mkdir(exist_ok=True)
@@ -154,6 +157,7 @@ class PathsConfig(BaseModel):
             work_photos=work_photos,
             charity_photos=charity_photos,
             temp=temp,
+            locales_dir=locales_dir,
         )
 
 

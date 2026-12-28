@@ -75,18 +75,23 @@ export class CustomerAuthController extends BaseController {
         this.state.alert = null;
         this.render();
       },
-      onDemoLogin: (type) => this.handleDemoLogin(type),
+      onGoogleAuth: () => this.handleGoogleAuth(),
       onSubmit: (action, data) => this.handleSubmit(action, data),
     });
   }
 
-  async handleDemoLogin(type) {
+  async handleGoogleAuth() {
+    this.state.busy = true;
+    this.state.alert = null;
+    this.render();
     try {
-      await customerAuthApi.loginDemo(type);
+      await customerAuthApi.loginWithGoogle({ account_type: this.state.accountType });
       window.location.href = this.nextUrl;
     } catch (err) {
-      log.error('Demo login failed', err);
+      log.error('Google auth failed', err);
       this.state.alert = { tone: 'error', message: t(err.message || 'Произошла ошибка.') };
+    } finally {
+      this.state.busy = false;
       this.render();
     }
   }
@@ -104,6 +109,9 @@ export class CustomerAuthController extends BaseController {
       }
 
       if (action === 'register') {
+        if (data.password !== data.confirm_password) {
+          throw new Error(t('Пароли не совпадают.'));
+        }
         await customerAuthApi.register({
           account_type: this.state.accountType,
           email: data.email,

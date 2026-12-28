@@ -520,6 +520,8 @@ export const dictionary = [
 ["Не удалось загрузить список заказов. Попробуйте ещё раз.", "Failed to load orders. Please try again.", "Bestellungen konnten nicht geladen werden. Bitte versuchen Sie es erneut.", "Nepodařilo se načíst seznam objednávek. Zkuste to znovu.", "Impossible de charger les commandes. Veuillez réessayer."],
 ["Не удалось выполнить оплату. Попробуйте ещё раз.", "Payment failed. Please try again.", "Zahlung fehlgeschlagen. Bitte versuchen Sie es erneut.", "Platbu se nepodařilo provést. Zkuste to znovu.", "Le paiement a échoué. Veuillez réessayer."],
 ["Выделите вручную", "Select manually", "Manuell markieren", "Vyberte ručně", "Sélectionnez manuellement"],
+["Повторите пароль", "Confirm password", "Passwort wiederholen", "Potvrďte heslo", "Confirmez le mot de passe"],
+["Войти с помощью Google", "Continue with Google", "Mit Google anmelden", "Přihlásit se přes Google", "Continuer avec Google"],
 ];
 
 // Entire UI messages only; placeholders are text and are never interpreted as HTML.

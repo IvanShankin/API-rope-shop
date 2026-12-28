@@ -16,6 +16,14 @@ const EYE_HIDE_SVG = `
     <path d="M2 2l20 20"/>
   </svg>`;
 
+const GOOGLE_G_SVG = `
+  <svg class="auth-google-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+    <path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.83z"/>
+    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.9l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"/>
+    <path fill="#FBBC05" d="M5.28 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.28a12 12 0 0 0 0 10.8l4-3.1z"/>
+    <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.6l4 3.1c.95-2.84 3.6-4.95 6.72-4.95z"/>
+  </svg>`;
+
 function passwordFieldHtml({ id, name, label, placeholder, autocomplete, minlength = '' }) {
   return `
     <div class="auth-field">
@@ -64,7 +72,7 @@ export class AuthView extends BaseView {
           </div>
           ${alertHtml(alert)}
           ${demoResetToken ? `
-            <button type="button" class="auth-demo-btn" data-open-reset="${escapeHtml(demoResetToken)}">
+            <button type="button" class="shop-btn shop-btn--ghost" data-open-reset="${escapeHtml(demoResetToken)}">
               ${t('Открыть ссылку сброса (демо)')}
             </button>
           ` : ''}
@@ -137,6 +145,15 @@ export class AuthView extends BaseView {
             id: 'reg-password',
             name: 'password',
             label: t('Пароль (от 8 символов)'),
+            placeholder: '••••••••',
+            autocomplete: 'new-password',
+            minlength: '8',
+          })}
+
+          ${passwordFieldHtml({
+            id: 'reg-password-confirm',
+            name: 'confirm_password',
+            label: t('Повторите пароль'),
             placeholder: '••••••••',
             autocomplete: 'new-password',
             minlength: '8',
@@ -222,13 +239,11 @@ export class AuthView extends BaseView {
 
               ${this.renderForm(state)}
 
-              ${state.mode === 'login' ? `
-                <div class="auth-demo-bar">
-                  <div class="auth-demo-bar__actions">
-                    <button type="button" class="auth-demo-btn" data-demo-login="b2c">${t('Войти как B2C')}</button>
-                    <button type="button" class="auth-demo-btn" data-demo-login="b2b">${t('Войти как B2B')}</button>
-                  </div>
-                </div>
+              ${showTabs ? `
+                <button type="button" class="auth-google-btn" data-google-auth ${state.busy ? 'disabled' : ''}>
+                  ${GOOGLE_G_SVG}
+                  <span>${t('Войти с помощью Google')}</span>
+                </button>
               ` : ''}
             </section>
           </div>
@@ -264,11 +279,8 @@ export class AuthView extends BaseView {
       this.on(radio, 'change', () => handlers.onAccountTypeChange(radio.value));
     });
 
-    this.$$('[data-demo-login]').forEach((btn) => {
-      this.on(btn, 'click', () => {
-        btn.disabled = true;
-        handlers.onDemoLogin(btn.dataset.demoLogin);
-      });
+    this.$$('[data-google-auth]').forEach((btn) => {
+      this.on(btn, 'click', () => handlers.onGoogleAuth());
     });
 
     const form = this.$('[data-auth-form]');

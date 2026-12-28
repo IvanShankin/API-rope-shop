@@ -417,6 +417,41 @@ export const customerAuthApi = {
     return saveSession(user);
   },
 
+  async loginWithGoogle({ account_type = 'b2c' } = {}) {
+    await wait(240);
+    const googleEmail = 'google.client@example.de';
+    const users = getUsersStore();
+    let user = users.find((u) => normalizeEmail(u.email) === googleEmail);
+    if (!user) {
+      user = {
+        id: 'demo-google-1',
+        account_type: account_type === 'b2b' ? 'b2b' : 'b2c',
+        email: googleEmail,
+        password_hash: demoHash(`oauth_${Date.now()}`),
+        full_name: 'Google User',
+        phone: '',
+        address: {
+          country_code: 'DE',
+          city: '',
+          postal_code: '',
+          street: '',
+        },
+        company: {
+          company_name: '',
+          vat_id: '',
+          company_phone: '',
+          company_website: '',
+        },
+        provider: 'google',
+        created_at: new Date().toISOString(),
+      };
+      users.push(user);
+      saveUsersStore(users);
+    }
+    getOrdersStoreForUser(user);
+    return saveSession(user);
+  },
+
   async register({
     account_type = 'b2c',
     email,

@@ -18,7 +18,7 @@ from src.modules.product_specification.models import (
 from src.modules.rope_products.models import RopeConfiguratorSetting
 from src.modules.rope_product_color.models import ProductColor
 from src.modules.rope_allowed_splice.models import RopeAllowedSplice
-from src.modules.users.models import User
+from src.modules.users.models import AccountType, User
 from src.modules.refresh_tokens.models import RefreshToken
 from src.modules.splice_types.models import SpliceType, SpliceTypeTranslation, SpliceVisualType
 from src.modules.material_groups.models import MaterialGroup, MaterialGroupTranslation
@@ -47,6 +47,7 @@ from src.modules.settings.models import Settings
 
 __all__ = [
     "User",
+    "AccountType",
     "RefreshToken",
     "SpliceType",
     "SpliceTypeTranslation",

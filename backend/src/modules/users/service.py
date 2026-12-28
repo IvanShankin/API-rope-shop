@@ -71,7 +71,7 @@ class UsersService:
         """
         if (
             await self.users_repo.get_user_by_email(new_user.email)
-            or await self.users_repo.get_user_by_username(new_user.username)
+            or (new_user.username and await self.users_repo.get_user_by_username(new_user.username))
         ):
             raise UserAlreadyExists()
 
@@ -82,7 +82,16 @@ class UsersService:
                 data=CreateUserDTO(
                     email=new_user.email,
                     username=new_user.username,
+                    account_type=new_user.account_type,
                     hashed_password=hashed_password,
+                    full_name=new_user.full_name,
+                    phone=new_user.phone,
+                    preferred_language=new_user.preferred_language,
+                    company_name=new_user.company_name,
+                    vat_id=new_user.vat_id,
+                    company_phone=new_user.company_phone,
+                    company_website=new_user.company_website,
+                    company_info=new_user.company_info,
                 )
             )
             await self.session_db.commit()
@@ -110,7 +119,7 @@ class UsersService:
         if not user:
             raise UserNotFound()
 
-        if not self.verify_password(data.current_password, user.hashed_password):
+        if not user.hashed_password or not self.verify_password(data.current_password, user.hashed_password):
             raise IncorrectPassword("Incorrect current password")
 
         new_hashed_password = self._get_hash_password(data.new_password)

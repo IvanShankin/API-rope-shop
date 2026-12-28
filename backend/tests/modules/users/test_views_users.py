@@ -17,7 +17,7 @@ async def test_get_me(client_for_tests, create_user_fixture):
     assert comparison_models(
         user,
         response.json(),
-        keys_not_checked=["hashed_password", "is_active", "updated_at"]
+        keys_not_checked=["hashed_password", "is_active", "updated_at", "google_sub"]
     )
 
 

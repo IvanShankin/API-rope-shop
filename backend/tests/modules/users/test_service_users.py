@@ -1,5 +1,7 @@
 import pytest
+from pydantic import ValidationError
 from tests.helpers import test_crypto_context
+from src.modules.users.models import AccountType
 from src.modules.users.models_dto import RegisterUserRequestDTO, ChangePasswordDTO
 from src.modules.users.repository import UsersRepository
 from src.modules.users.service import UsersService
@@ -161,4 +163,54 @@ async def test_change_password_service_user_not_found_raises(session_db):
                 current_password="any_password",
                 new_password="new_password_456",
             ),
+        )
+
+
+@pytest.mark.asyncio
+async def test_create_b2b_users_without_username(session_db):
+    repo = UsersRepository(session=session_db)
+    service = UsersService(
+        users_repo=repo,
+        cr_context=test_crypto_context,
+        session_db=session_db,
+    )
+
+    first = await service.create_user(
+        RegisterUserRequestDTO(
+            email="b2b_1@example.de",
+            password="secret_password123",
+            account_type=AccountType.B2B,
+            company_name="Nordsee Yachting GmbH",
+            vat_id=" de318492051 ",
+            company_phone="+49 40 5550100",
+            company_website="https://nordsee-yachting.de",
+            company_info="Marine rigging supplier",
+        )
+    )
+    second = await service.create_user(
+        RegisterUserRequestDTO(
+            email="b2c_2@example.de",
+            password="secret_password123",
+        )
+    )
+
+    assert first.username is None
+    assert first.account_type == AccountType.B2B
+    assert first.company_name == "Nordsee Yachting GmbH"
+    assert first.vat_id == "DE318492051"
+    assert first.company_phone == "+49 40 5550100"
+    assert first.company_website == "https://nordsee-yachting.de"
+    assert first.company_info == "Marine rigging supplier"
+    assert first.email_verified is False
+    assert first.last_login_at is None
+    assert second.username is None
+    assert second.account_type == AccountType.B2C
+
+
+def test_register_rejects_official_account_type():
+    with pytest.raises(ValidationError):
+        RegisterUserRequestDTO(
+            email="spoof@example.de",
+            password="secret_password123",
+            account_type=AccountType.OFFICIAL,
         )

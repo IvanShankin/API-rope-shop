@@ -48,7 +48,7 @@ class AuthService:
         if not user:
             raise InvalidCredentials()
 
-        if not self.users_service.verify_password(
+        if not user.hashed_password or not self.users_service.verify_password(
             password,
             user.hashed_password
         ):

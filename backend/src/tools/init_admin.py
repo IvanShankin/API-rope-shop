@@ -11,7 +11,7 @@ from src.core.config import Config
 from src.core.config.config import AdminConfig
 from src.core.database.locks import acquire_advisory_lock, LOCK_ID_INIT_ADMIN
 import src.modules.db_models  # noqa: F401 - ensure all ORM models are registered
-from src.modules.users.models import User, UserRole
+from src.modules.users.models import AccountType, User, UserRole
 
 logging.basicConfig(
     level=logging.INFO,
@@ -96,6 +96,7 @@ async def _create_admin_if_not_exists(
             "Promoting to ADMIN without deleting account..."
         )
         existing_user.role = UserRole.ADMIN
+        existing_user.account_type = AccountType.OFFICIAL
         try:
             await session.commit()
             await session.refresh(existing_user)
@@ -116,6 +117,7 @@ async def _create_admin_if_not_exists(
         email=admin_config.email,
         username=admin_config.username,
         role=UserRole.ADMIN,
+        account_type=AccountType.OFFICIAL,
         hashed_password=cr_context.hash(admin_config.password),
         is_active=True,
     )

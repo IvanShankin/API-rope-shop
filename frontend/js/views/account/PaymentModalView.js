@@ -29,7 +29,7 @@ export function renderPaymentModal(order, busy = false, error = null) {
         ${error ? `<div class="auth-alert auth-alert--error" role="alert">${escapeHtml(error)}</div>` : ''}
         <div class="shop-modal__actions">
           <button type="button" class="shop-btn shop-btn--ghost" data-close-pay ${busy ? 'disabled' : ''}>${t('Отмена')}</button>
-          <button type="button" class="shop-btn shop-btn--pay" data-confirm-pay="${escapeHtml(order.order_number)}" ${busy ? 'disabled' : ''}>
+          <button type="button" class="shop-btn shop-btn--primary" data-confirm-pay="${escapeHtml(order.order_number)}" ${busy ? 'disabled' : ''}>
             ${busy ? t('Обработка оплаты…') : t('Подтвердить оплату (демо)')}
           </button>
         </div>

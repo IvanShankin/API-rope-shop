@@ -65,10 +65,10 @@ export function renderAccountProfile(model) {
         <div class="order-card__top" style="align-items:center;">
           <h3 class="account-section-card__title">${t('Реквизиты компании (B2B)')}</h3>
           ${u.account_type !== 'b2b' ? `
-            <button type="button" class="auth-link" data-toggle-b2b>
+            <button type="button" class="order-text-link" data-toggle-b2b>
               ${model.showB2BInProfile ? t('Скрыть B2B-реквизиты') : t('+ Добавить реквизиты компании')}
             </button>
-          ` : `<span class="account-type-pill account-type-pill--b2b">B2B</span>`}
+          ` : `<span class="order-status order-status--info">B2B</span>`}
         </div>
         ${model.showB2BInProfile ? `
           <div class="account-form-grid">
@@ -110,7 +110,7 @@ export function renderAccountSecurity(model) {
     <section class="account-section-card" style="max-width:540px;margin-bottom:16px;">
       <div class="order-card__top" style="align-items:center;">
         <h3 class="account-section-card__title">${t('Вход через Google')}</h3>
-        <span class="account-type-pill">${t('Подключён')}</span>
+        <span class="order-status order-status--success">${t('Подключён')}</span>
       </div>
       <p class="account-panel__subtitle" style="margin:0;">${t('Аккаунт связан с Google.')}</p>
     </section>

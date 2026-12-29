@@ -10,8 +10,8 @@ import {
   withLang,
 } from '../../utils/shopFormatters.js';
 
-function statusBadge(meta) {
-  return `<span class="status-badge status-badge--${meta.tone}">${escapeHtml(t(meta.label))}</span>`;
+function statusItem(meta) {
+  return `<span class="order-status order-status--${meta.tone}">${escapeHtml(t(meta.label))}</span>`;
 }
 
 function renderOrderDetail(order) {
@@ -26,7 +26,7 @@ function renderOrderDetail(order) {
 
   return `
     <div class="order-detail">
-      <button type="button" class="shop-btn shop-btn--ghost order-detail__back" data-order-back>
+      <button type="button" class="order-text-link order-detail__back" data-order-back>
         ${t('← К списку заказов')}
       </button>
 
@@ -35,9 +35,9 @@ function renderOrderDetail(order) {
           <h2 class="account-panel__title">${escapeHtml(order.order_number)}</h2>
           <p class="account-panel__subtitle">${t('Оформлен')} ${formatDateTime(order.created_at)}</p>
         </div>
-        <div class="order-card__badges">
-          ${statusBadge(execMeta)}
-          ${statusBadge(payMeta)}
+        <div class="order-status-group">
+          ${statusItem(execMeta)}
+          ${statusItem(payMeta)}
         </div>
       </div>
 
@@ -47,7 +47,7 @@ function renderOrderDetail(order) {
             <p class="order-detail__callout-title">${t('Заказ ожидает 100% предоплаты')}</p>
             <p class="order-detail__callout-text">${t('Заказ поступит в работу и отправку после подтверждения оплаты. Вы можете оплатить его сейчас онлайн.')}</p>
           </div>
-          <button type="button" class="shop-btn shop-btn--pay" data-open-pay="${escapeHtml(order.order_number)}">
+          <button type="button" class="shop-btn shop-btn--primary" data-open-pay="${escapeHtml(order.order_number)}">
             ${t('Оплатить онлайн')} · ${formatEur(order.total_eur)}
           </button>
         </div>
@@ -57,11 +57,13 @@ function renderOrderDetail(order) {
         <div class="order-detail__callout order-detail__callout--tracking">
           <div>
             <p class="order-detail__callout-title">${t('Посылка отправлена службой DHL')}</p>
-            <p class="order-detail__callout-text">${t('Используйте трек-номер для отслеживания доставки онлайн:')}</p>
-            <span class="order-detail__tracking-code">${escapeHtml(order.tracking_number)}</span>
+            <p class="order-detail__callout-text">
+              ${t('Используйте трек-номер для отслеживания доставки онлайн:')}
+              <span class="order-detail__tracking-code">${escapeHtml(order.tracking_number)}</span>
+            </p>
           </div>
           <div class="order-card__actions">
-            <button type="button" class="shop-btn shop-btn--ghost" data-copy-track="${escapeHtml(order.tracking_number)}">${t('Копировать')}</button>
+            <button type="button" class="order-text-link" data-copy-track="${escapeHtml(order.tracking_number)}">${t('Копировать')}</button>
             <a class="shop-btn shop-btn--primary" href="${escapeHtml(order.tracking_url)}" target="_blank" rel="noopener noreferrer">${t('Отследить DHL')}</a>
           </div>
         </div>
@@ -80,28 +82,31 @@ function renderOrderDetail(order) {
         </div>
       ` : ''}
 
-      <div>
+      <div class="order-detail__section">
         <h3 class="order-info-card__title">${t('Состав заказа')}</h3>
         <div class="order-items">
-          ${order.items.map((item) => `
-            <article class="order-item">
-              <div class="order-item__head">
-                <div>
-                  <h4 class="order-item__title">${escapeHtml(item.title)}</h4>
-                  <div class="order-item__kind">${escapeHtml(kindLabels[item.kind] || '')} · ${formatWeight(item.weight_g)}</div>
+          ${order.items.map((item) => {
+            const qty = Math.max(1, Number(item.quantity) || 1);
+            const specsLine = Array.isArray(item.details) && item.details.length
+              ? item.details.map((d) => `${t(d.label)}: ${d.value}`).join(' · ')
+              : '';
+            const kickerParts = [kindLabels[item.kind] || '', formatWeight(item.weight_g)].filter(Boolean);
+            return `
+              <article class="order-item">
+                <div class="order-item__head">
+                  <div class="order-item__main">
+                    <div class="order-item__kicker">${escapeHtml(kickerParts.join(' · '))}</div>
+                    <h4 class="order-item__title">${escapeHtml(item.title)}</h4>
+                    ${specsLine ? `<p class="order-item__specs">${escapeHtml(specsLine)}</p>` : ''}
+                  </div>
+                  <div class="order-item__price">
+                    ${formatEur(item.total_eur)}
+                    ${qty > 1 ? `<div class="order-item__qty">${qty} × ${formatEur(item.unit_price_eur)}</div>` : ''}
+                  </div>
                 </div>
-                <div class="order-item__price">
-                  ${formatEur(item.total_eur)}
-                  <div class="order-item__qty">${item.quantity} × ${formatEur(item.unit_price_eur)}</div>
-                </div>
-              </div>
-              ${item.details?.length ? `
-                <ul class="order-item__specs">
-                  ${item.details.map((d) => `<li class="order-item__spec">${escapeHtml(t(d.label))}: <strong>${escapeHtml(d.value)}</strong></li>`).join('')}
-                </ul>
-              ` : ''}
-            </article>
-          `).join('')}
+              </article>
+            `;
+          }).join('')}
         </div>
       </div>
 
@@ -152,18 +157,13 @@ export function renderAccountOrders(model) {
         <div>
           <h2 class="account-panel__title">${t('Мои заказы')}</h2>
         </div>
-        <a class="shop-btn shop-btn--ghost" href="${withLang('/catalog/')}">${t('Перейти в каталог')}</a>
-      </div>
-
-      <div class="account-stats" aria-busy="true">
-        <div class="shop-skeleton shop-skeleton--stat" aria-hidden="true"></div>
-        <div class="shop-skeleton shop-skeleton--stat" aria-hidden="true"></div>
-        <div class="shop-skeleton shop-skeleton--stat" aria-hidden="true"></div>
+        <a class="order-text-link" href="${withLang('/catalog/')}">${t('Каталог')} →</a>
       </div>
 
       <div class="order-list" aria-busy="true">
-        <div class="shop-skeleton shop-skeleton--card" aria-hidden="true"></div>
-        <div class="shop-skeleton shop-skeleton--card" aria-hidden="true"></div>
+        <div class="order-skeleton-row" aria-hidden="true"></div>
+        <div class="order-skeleton-row" aria-hidden="true"></div>
+        <div class="order-skeleton-row" aria-hidden="true"></div>
       </div>
     `;
   }
@@ -177,7 +177,7 @@ export function renderAccountOrders(model) {
       </div>
       <div class="auth-alert auth-alert--error" role="alert" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
         <span>${escapeHtml(model.ordersError)}</span>
-        <button type="button" class="shop-btn shop-btn--ghost" data-retry-orders>${t('Повторить')}</button>
+        <button type="button" class="order-text-link" data-retry-orders>${t('Повторить')}</button>
       </div>
     `;
   }
@@ -190,7 +190,7 @@ export function renderAccountOrders(model) {
       <div>
         <h2 class="account-panel__title">${t('Мои заказы')}</h2>
       </div>
-      <a class="shop-btn shop-btn--ghost" href="${withLang('/catalog/')}">${t('Перейти в каталог')}</a>
+      <a class="order-text-link" href="${withLang('/catalog/')}">${t('Каталог')} →</a>
     </div>
 
     <div class="account-stats">
@@ -226,31 +226,32 @@ export function renderAccountOrders(model) {
         ${filtered.map((order) => {
           const execMeta = ORDER_STATUS_META[order.status] || { label: order.status, tone: 'info' };
           const payMeta = PAYMENT_STATUS_META[order.payment_status] || { label: order.payment_status, tone: 'info' };
+          const metaParts = [
+            formatDate(order.created_at),
+            `${order.items.length} ${t('поз.')}`,
+            `${t('Доставка DHL')}: ${order.shipping_eur === 0 ? t('Бесплатно') : formatEur(order.shipping_eur)}`,
+          ];
+          if (order.tracking_number) metaParts.push(`DHL ${order.tracking_number}`);
+
           return `
             <article class="order-card">
               <div class="order-card__top">
-                <div>
-                  <h3 class="order-card__number">${escapeHtml(order.order_number)}</h3>
-                  <p class="order-card__date">${formatDate(order.created_at)} · ${order.items.length} ${t('поз.')}</p>
-                </div>
-                <div class="order-card__badges">
-                  ${statusBadge(execMeta)}
-                  ${statusBadge(payMeta)}
+                <h3 class="order-card__number">${escapeHtml(order.order_number)}</h3>
+                <div class="order-status-group">
+                  ${statusItem(execMeta)}
+                  ${statusItem(payMeta)}
                 </div>
               </div>
+              <p class="order-card__date">${escapeHtml(metaParts.join(' · '))}</p>
               <div class="order-card__meta">
-                <div class="order-card__summary">
-                  <span>${t('Сумма')}: <strong>${formatEur(order.total_eur)}</strong></span>
-                  <span>${t('Доставка DHL')}: <strong>${order.shipping_eur === 0 ? t('Бесплатно') : formatEur(order.shipping_eur)}</strong></span>
-                  ${order.tracking_number ? `<span>DHL: <strong>${escapeHtml(order.tracking_number)}</strong></span>` : ''}
-                </div>
+                <div class="order-card__total">${formatEur(order.total_eur)}</div>
                 <div class="order-card__actions">
                   ${order.payment_status !== 'paid' ? `
-                    <button type="button" class="shop-btn shop-btn--pay" data-open-pay="${escapeHtml(order.order_number)}">
+                    <button type="button" class="shop-btn shop-btn--primary" data-open-pay="${escapeHtml(order.order_number)}">
                       ${t('Оплатить онлайн')}
                     </button>
                   ` : ''}
-                  <button type="button" class="shop-btn shop-btn--ghost" data-order-open="${escapeHtml(order.order_number)}">
+                  <button type="button" class="order-text-link" data-order-open="${escapeHtml(order.order_number)}">
                     ${t('Подробнее')}
                   </button>
                 </div>

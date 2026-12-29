@@ -17,20 +17,6 @@ const shortAccountLabel = (user) => {
   return raw.split(/\s+/)[0].slice(0, 18);
 };
 
-let toastTimer = 0;
-
-function showShopToast(message) {
-  let toast = document.querySelector('.header-toast');
-  if (toast) toast.remove();
-  toast = document.createElement('div');
-  toast.className = 'header-toast';
-  toast.setAttribute('role', 'status');
-  toast.textContent = message;
-  document.body.append(toast);
-  window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toast.remove(), 3400);
-}
-
 /**
  * Идемпотентно добавляет в шапку и мобильное меню ссылки «Войти / Кабинет» и корзину со счётчиком.
  * Работает и на страницах с app.js (HeaderView), и на главной index.html (через i18n/public.js).
@@ -54,7 +40,7 @@ export function initHeaderShopTools(root = document.querySelector('.header')) {
         <span class="header__tool-label" data-header-account-label></span>
         <span class="header__account-badge" data-header-account-badge hidden>B2B</span>
       </a>
-      <a class="header__tool-link header__cart-link" href="#cart" data-header-cart aria-label="${translate('Корзина')}">
+      <a class="header__tool-link header__cart-link" href="${withLang('/cart/')}" data-header-cart aria-label="${translate('Корзина')}">
         <svg class="header__tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="9" cy="20" r="1.5"/>
           <circle cx="18" cy="20" r="1.5"/>
@@ -82,7 +68,7 @@ export function initHeaderShopTools(root = document.querySelector('.header')) {
         </svg>
         <span data-header-account-label></span>
       </a>
-      <a class="mobile-menu__tool-link" href="#cart" data-header-cart aria-label="${translate('Корзина')}">
+      <a class="mobile-menu__tool-link" href="${withLang('/cart/')}" data-header-cart aria-label="${translate('Корзина')}">
         <svg class="header__tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="9" cy="20" r="1.5"/>
           <circle cx="18" cy="20" r="1.5"/>
@@ -99,6 +85,7 @@ export function initHeaderShopTools(root = document.querySelector('.header')) {
     const cartCount = customerAuthApi.getCartCount();
     const isAccountPage = /^\/account(?:\/|$)/.test(window.location.pathname);
     const isAuthPage = /^\/auth(?:\/|$)/.test(window.location.pathname);
+    const isCartPage = /^\/cart(?:\/|$)/.test(window.location.pathname);
 
     root.querySelectorAll('[data-header-account]').forEach((link) => {
       link.href = withLang(user ? '/account/' : '/auth/');
@@ -110,18 +97,17 @@ export function initHeaderShopTools(root = document.querySelector('.header')) {
       if (badgeEl) badgeEl.hidden = !(user && user.account_type === 'b2b');
     });
 
+    root.querySelectorAll('[data-header-cart]').forEach((cartLink) => {
+      cartLink.href = withLang('/cart/');
+      cartLink.classList.toggle('header__tool-link--active', isCartPage);
+      cartLink.setAttribute('aria-label', translate('Корзина'));
+    });
+
     root.querySelectorAll('[data-header-cart-count]').forEach((badge) => {
       badge.textContent = String(cartCount);
       badge.classList.toggle('header__cart-count--filled', cartCount > 0);
     });
   };
-
-  root.querySelectorAll('[data-header-cart]').forEach((cartLink) => {
-    cartLink.addEventListener('click', (event) => {
-      event.preventDefault();
-      showShopToast(translate('Корзина и оформление заказа — следующий этап дизайна. Сейчас доступен личный кабинет.'));
-    });
-  });
 
   window.addEventListener('rpl:auth-change', sync);
   window.addEventListener('rpl:cart-change', sync);

@@ -75,7 +75,7 @@ export function initPublicLanguage() {
       const href=node.getAttribute('href');
       if(href && !href.startsWith('#')) {
         const url=new URL(href,location.href);
-        if(url.origin===location.origin && /^\/(?:$|(?:catalog|category|configurator|b2b|b2c|legal|charity|auth|account)\/$)/.test(url.pathname)) {
+        if(url.origin===location.origin && /^\/(?:$|(?:catalog|category|configurator|b2b|b2c|legal|charity|auth|account|cart)\/$)/.test(url.pathname)) {
           if(language==='de') url.searchParams.delete('lang'); else url.searchParams.set('lang',language);
           const next=url.pathname+url.search+url.hash;
           if(href!==next) node.setAttribute('href',next);

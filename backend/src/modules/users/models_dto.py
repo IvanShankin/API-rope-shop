@@ -33,6 +33,14 @@ class UserDTO(ORMDTO):
     updated_at: datetime
     last_login_at: datetime | None = None
 
+    @property
+    def has_password(self) -> bool:
+        return bool(self.hashed_password)
+
+    @property
+    def google_linked(self) -> bool:
+        return bool(self.google_sub)
+
 
 class UserResponse(ORMDTO):
     id: int
@@ -53,6 +61,8 @@ class UserResponse(ORMDTO):
     company_website: str | None = None
     company_info: str | None = None
     email_verified: bool
+    has_password: bool
+    google_linked: bool
     created_at: datetime
     last_login_at: datetime | None = None
 

@@ -177,3 +177,54 @@ class TestUsernameValidation:
         repo = UsersRepository(session=mock_session)
         found = await repo.get_user_by_username_or_email("victim@example.com")
         assert found is user_email
+
+
+class TestSecretKeyValidation:
+    def test_rejects_empty_secret_key_in_any_mode(self, monkeypatch):
+        from src.core.config.config import EnvConfig
+
+        monkeypatch.setenv("MODE", "TEST")
+        monkeypatch.setenv("SECRET_KEY", "   ")
+        with pytest.raises(ValueError, match="cannot be empty"):
+            EnvConfig.build()
+
+    @pytest.mark.parametrize(
+        "weak_secret",
+        [
+            "short-secret",
+            "your_secret_key_here",
+            "test-secret-key-not-for-prod",
+            "a" * 31,
+        ],
+    )
+    def test_rejects_weak_or_placeholder_secret_in_prod(self, monkeypatch, weak_secret):
+        from src.core.config.config import EnvConfig
+
+        monkeypatch.setenv("MODE", "PROD")
+        monkeypatch.setenv("SECRET_KEY", weak_secret)
+        with pytest.raises(ValueError, match="strong secret"):
+            EnvConfig.build()
+
+    def test_accepts_strong_secret_in_prod(self, monkeypatch):
+        from src.core.config.config import EnvConfig
+
+        strong = "K" * 48
+        monkeypatch.setenv("MODE", "PROD")
+        monkeypatch.setenv("SECRET_KEY", strong)
+        env = EnvConfig.build()
+        assert env.secret_key == strong
+
+    def test_token_service_refuses_empty_secret(self):
+        from types import SimpleNamespace
+
+        from src.modules.auth.token_service import TokenService
+
+        fake_cfg = SimpleNamespace(
+            env=SimpleNamespace(secret_key=""),
+            tokens=SimpleNamespace(algorithm="HS256", access_token_expire_minutes=30),
+        )
+        service = TokenService(config=fake_cfg, users_service=None, refresh_token_service=None)
+        with pytest.raises(ValueError, match="must not be empty"):
+            service.create_access_token(user_id=1)
+        with pytest.raises(ValueError, match="must not be empty"):
+            service.decode_access_token("fake.jwt.token")

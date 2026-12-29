@@ -29,6 +29,19 @@ class Config:
         self.auth_security: AuthSecurityConfig = AuthSecurityConfig.build()
 
 
+_INSECURE_SECRET_KEYS = frozenset({
+    "your_secret_key_here",
+    "your_test_secret_key_here",
+    "test-secret-key-not-for-prod",
+    "secret",
+    "secret_key",
+    "changeme",
+    "password",
+    "admin",
+})
+_MIN_PROD_SECRET_KEY_LENGTH = 32
+
+
 class EnvConfig(BaseModel):
     secret_key: str
 
@@ -52,9 +65,19 @@ class EnvConfig(BaseModel):
 
         redis_host = os.environ.get('REDIS_HOST', 'localhost')
         redis_port = int(os.environ.get('REDIS_PORT', 6379))
+        mode = os.environ['MODE'].strip()
+        secret_key = os.environ['SECRET_KEY'].strip()
+
+        if not secret_key:
+            raise ValueError("SECRET_KEY environment variable must be set and cannot be empty.")
+        if mode.upper() in ("PROD", "PRODUCTION"):
+            if len(secret_key) < _MIN_PROD_SECRET_KEY_LENGTH or secret_key.lower() in _INSECURE_SECRET_KEYS:
+                raise ValueError(
+                    f"SECRET_KEY must be a strong secret (at least {_MIN_PROD_SECRET_KEY_LENGTH} characters) in production mode."
+                )
 
         return cls(
-            secret_key=os.environ['SECRET_KEY'],
+            secret_key=secret_key,
             db_host=os.environ['DB_HOST'],
             db_port=os.environ['DB_PORT'],
             db_user=os.environ['DB_USER'],
@@ -68,7 +91,7 @@ class EnvConfig(BaseModel):
             google_client_id=os.environ['GOOGLE_CLIENT_ID'],
             google_client_secret=os.environ['GOOGLE_CLIENT_SECRET'],
 
-            mode=os.environ['MODE']
+            mode=mode
         )
 
 

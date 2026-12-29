@@ -25,6 +25,12 @@ class TokenService:
         self.refresh_token_service = refresh_token_service
         pass
 
+    def _get_secret_key(self) -> str:
+        secret_key = (self.config.env.secret_key or "").strip()
+        if not secret_key:
+            raise ValueError("SECRET_KEY must not be empty")
+        return secret_key
+
     def _encode_access_token(
         self,
         to_encode: dict,
@@ -35,7 +41,7 @@ class TokenService:
 
         return jwt.encode(
             to_encode,
-            self.config.env.secret_key,
+            self._get_secret_key(),
             algorithm=self.config.tokens.algorithm
         )
 
@@ -45,11 +51,12 @@ class TokenService:
         :return: user_id
         :raises InvalidJWTToken: невалидный токен
         """
+        secret_key = self._get_secret_key()
 
         try:
             payload = jwt.decode(
                 token,
-                self.config.env.secret_key,
+                secret_key,
                 algorithms=[self.config.tokens.algorithm],
                 options={"verify_exp": True}
             )

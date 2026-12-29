@@ -8,7 +8,7 @@ import re
 import secrets
 import time
 from typing import Any
-from urllib.parse import urlencode, urlparse
+from urllib.parse import urlencode, urlparse, urlsplit
 
 import httpx
 from fastapi import Request
@@ -140,13 +140,21 @@ class GoogleOAuthService:
         """Пропускает только безопасные относительные пути (защита от Open Redirect)."""
         if not next_path:
             return "/account/"
+        if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in next_path):
+            return "/account/"
         cleaned = next_path.strip()
         if (
             not cleaned.startswith("/")
             or cleaned.startswith("//")
             or "\\" in cleaned
-            or "\r" in cleaned
-            or "\n" in cleaned
+        ):
+            return "/account/"
+        parsed = urlsplit(cleaned)
+        if (
+            parsed.scheme
+            or parsed.netloc
+            or not parsed.path.startswith("/")
+            or parsed.path.startswith("//")
         ):
             return "/account/"
         return cleaned

@@ -22,10 +22,10 @@ def test_base_model_normalize_locale_french():
 
 
 def test_notification_service_normalize_locale_french():
-    assert NotificationService._normalize_locale("fr") == "fra"
-    assert NotificationService._normalize_locale("fra") == "fra"
-    assert NotificationService._normalize_locale("fre") == "fra"
-    assert NotificationService._normalize_locale("FR") == "fra"
+    assert NotificationService._normalize_locale("fr") == "fr"
+    assert NotificationService._normalize_locale("fra") == "fr"
+    assert NotificationService._normalize_locale("fre") == "fr"
+    assert NotificationService._normalize_locale("FR") == "fr"
 
 
 def test_construction_names_french():

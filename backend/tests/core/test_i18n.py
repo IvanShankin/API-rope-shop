@@ -158,11 +158,13 @@ def test_broken_placeholder_in_translation_falls_back_safely(tmp_path: Path):
 
 def test_paths_config_exposes_backend_locales_dir():
     import shutil
+    import uuid
 
-    config = create_config(postscript_for_paths="_tests")
+    expected_locales_dir = (Path(__file__).resolve().parents[2] / "locales").resolve()
+    config = create_config(postscript_for_paths=f"_tests_i18n_{uuid.uuid4().hex}")
     try:
         assert config.paths.locales_dir.name == "locales"
-        assert config.paths.locales_dir.parent.name == "backend"
+        assert config.paths.locales_dir.resolve() == expected_locales_dir
         assert config.paths.locales_dir.exists()
     finally:
         shutil.rmtree(config.paths.media, ignore_errors=True)

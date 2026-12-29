@@ -6,8 +6,8 @@ from sqlalchemy.orm import selectinload
 
 from src.core.config.config import Config
 from src.modules.base.database_model import Language
-from src.modules.products.models import Product
 from src.modules.users.models import UserRole
+from tests.modules.products.fixtures.models_dto import CreateProductFixtureDTO
 from tests.modules.users.fixtures.models_dto import CreateUserFixtureDTO
 from tests.modules.categories.fixtures.models_dto import (
     CreateCategoryFixtureDTO,
@@ -793,10 +793,10 @@ class TestsForErrors:
     @pytest.mark.asyncio
     async def test_delete_category_has_dependencies(
         self,
-        session_db,
         client_for_tests,
         create_user_fixture,
         create_category_fixture,
+        create_product_fixture,
     ):
         """Попытка удаления категории, к которой привязан товар -> 400 Bad Request."""
         admin_user, access_token = await create_user_fixture(
@@ -804,10 +804,10 @@ class TestsForErrors:
         )
         cat = await create_category_fixture(CreateCategoryFixtureDTO())
 
-        # Создаем товар с этой категорией
-        product = Product(category_id=cat.id, slug="cat-prod-test")
-        session_db.add(product)
-        await session_db.commit()
+        # Создаем товар с этой категорией через фикстуру
+        await create_product_fixture(
+            CreateProductFixtureDTO(category_id=cat.id, slug="cat-prod-test")
+        )
 
         response = await client_for_tests.delete(
             f"/categories/{cat.id}",

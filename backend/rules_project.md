@@ -105,9 +105,18 @@
 - Фреймворк: `pytest`, `pytest-asyncio` (маркер `@pytest.mark.asyncio`).
 - Структура тестов зеркалит модуль `src/modules` (в `tests/modules`):
   - `fixtures/models_dto.py` — DTO для генерации фикстур (`Create<Entity>FixtureDTO`) со всеми опциональными полями (`= None`).
-  - `fixtures/factory.py` — функция создания сущности в БД `create_<entity>_factory(session_db, crypto_context, new_entity)`. Для незаданных полей генерируются случайные значения через `random_string()`.
-  - `fixtures/fixtures.py` — pytest-фикстура фабрики `create_<entity>_fixture`, возвращающая замыкание-фабрику.
+  - `fixtures/factory.py` — функция создания сущности в БД `create_<entity>_factory(session_db, ...)`. Для незаданных полей генерируются случайные значения через `random_string()` (или корректные дефолты для числовых/булевых полей и enum).
+  - `fixtures/fixtures.py` — pytest-фикстура фабрики `create_<entity>_fixture`, возвращающая замыкание-фабрику (новые фикстуры регистрировать и реэкспортировать в `tests/fixturs/__init__.py`).
   - `test_views_<domain>.py` — тесты эндпоинтов с использованием `client_for_tests` (httpx AsyncClient).
+  - Эталонный пример организации фикстур и тестов: `tests/modules/users/`.
+- **Запрет прямого создания и изменения записей БД в тестах**:
+  - **Строго запрещено** создавать экземпляры ORM-моделей (`Settings(...)`, `ConfiguratorSetting(...)`, `Color(...)`, `Product(...)`, `ProductVariant(...)`, `Cart(...)`, `PasswordResetToken(...)` и любых других) напрямую внутри тестовых файлов (`test_views_*.py`, `test_service_*.py`, локальных `@pytest_asyncio.fixture` в файлах тестов) через `session_db.add(...)` / `session_db.add_all(...)` / `session_db.flush()` / `session_db.commit()`.
+  - **Строго запрещено** выполнять прямые SQL-модификации (`insert(...)`, `update(...)`, `delete(...)`) для подготовки предусловий теста или изменения данных в обход фикстур и API. Для изменения состояния сущности в ходе сценария теста (например, деактивация товара или смена цены) следует вызывать соответствующий API-эндпоинт.
+  - **Строго запрещено** вызывать `init_*` seed-скрипты напрямую в тестах для подготовки тестовых данных — использовать соответствующую фикстуру (например, `seed_default_shipping_fixture`). Исключение: тесты, которые проверяют работу и идемпотентность самого `init_*` скрипта.
+  - **Создание зависимых сущностей внутри `fixtures/factory.py`**: если фабрике одного модуля требуется создать запись другого модуля, она должна вызывать `create_<other_entity>_factory(...)` из соответствующего модуля, а не конструировать чужую ORM-модель напрямую.
+  - **Если нужной фикстуры или поля еще нет**: обязательно сначала создать пакет `tests/modules/<domain>/fixtures/` (по эталону `tests/modules/users/fixtures/`) и экспортировать фикстуру в `tests/fixturs/__init__.py`, либо добавить недостающее опциональное поле (`= None`) в существующий `Create<Entity>FixtureDTO` и обработать его в `create_<entity>_factory(...)`. Обходить отсутствие фикстуры прямым созданием ORM-модели в тесте запрещено.
+  - **Локальные seed-фикстуры в `test_views_*.py`** (например, `orders_seed`, `cart_seed`) допустимы только как композиция уже существующих pytest-фикстур (`create_*_fixture`, `seed_*_fixture`) без прямых вызовов `session_db.add(...)` / `commit()`.
+  - **Что разрешено с `session_db` в тестах**: только read-only запросы (`select(...)`) для проверки фактического состояния БД после вызова API/сервиса, а также тесты низкоуровневых сервисов/репозиториев и исключительные инфраструктурные кейсы (например, проверка восстановления удалённой sequence).
 - **Валидация ответов API через DTO**: При получении успешного ответа от API (`response.json()`) данные обязательно валидируются через соответствующую Pydantic-модель (Response DTO), которую возвращает данный эндпоинт:
   - Для одиночного объекта: `resp_dto = <Entity>ResponseDTO.model_validate(response.json())`.
   - Для списка объектов: `items = [<Entity>ResponseDTO.model_validate(item) for item in response.json()]`.

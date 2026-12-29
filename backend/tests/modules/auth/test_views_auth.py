@@ -30,6 +30,7 @@ from src.modules.senders.depends import get_email_sender_service
 from src.modules.users.models import AccountType, User, UserRole
 from src.modules.users.models_dto import UserResponse
 from tests.helpers.functions import comparison_models
+from tests.modules.auth.fixtures.models_dto import CreatePasswordResetTokenFixtureDTO
 from tests.modules.refresh_tokens.fixtures.models_dto import CreateRefreshTokenFixtureDTO
 from tests.modules.users.fixtures.models_dto import CreateUserFixtureDTO
 
@@ -72,9 +73,27 @@ class FakeGoogleOAuthService(GoogleOAuthService):
         return self.fake_user_info
 
 
+class PassingCaptchaService:
+    async def verify_turnstile(self, token: str | None, remote_ip: str | None = None) -> None:
+        return None
+
+
 class FailingCaptchaService:
     async def verify_turnstile(self, token: str | None, remote_ip: str | None = None) -> None:
         raise CaptchaVerificationError("Captcha verification failed")
+
+
+@pytest.fixture(autouse=True)
+def _mock_passing_captcha(app_fastapi):
+    previous = app_fastapi.dependency_overrides.get(get_captcha_service)
+    app_fastapi.dependency_overrides[get_captcha_service] = lambda: PassingCaptchaService()
+    try:
+        yield
+    finally:
+        if previous is None:
+            app_fastapi.dependency_overrides.pop(get_captcha_service, None)
+        else:
+            app_fastapi.dependency_overrides[get_captcha_service] = previous
 
 
 def _make_request(scheme: str, host: str, headers: dict[str, str] | None = None) -> Request:
@@ -464,17 +483,7 @@ class TestsGoogleOAuth:
             cb_qs = parse_qs(urlparse(location).query)
             exchange_code = cb_qs["google_code"][0]
 
-            # Повторное использование state должно отклоняться
-            replay_res = await client_for_tests.get(
-                "/auth/google/callback",
-                params={"code": "fake-auth-code", "state": state},
-                headers={"Host": "localhost:8080"},
-                follow_redirects=False,
-            )
-            assert replay_res.status_code == 302
-            assert "google_error=invalid_state" in replay_res.headers["location"]
-
-            # Обмен одноразового кода на токены
+            # Обмен одноразового кода на токены (до replay-проверки, т.к. неуспешный callback очищает binding cookie)
             exchange_res = await client_for_tests.post(
                 "/auth/google/exchange",
                 json={"code": exchange_code},
@@ -498,6 +507,16 @@ class TestsGoogleOAuth:
                 json={"code": exchange_code},
             )
             assert second_exchange.status_code == 401
+
+            # Повторное использование state должно отклоняться
+            replay_res = await client_for_tests.get(
+                "/auth/google/callback",
+                params={"code": "fake-auth-code", "state": state},
+                headers={"Host": "localhost:8080"},
+                follow_redirects=False,
+            )
+            assert replay_res.status_code == 302
+            assert "google_error=invalid_state" in replay_res.headers["location"]
         finally:
             app_fastapi.dependency_overrides.pop(get_google_oauth_service, None)
 
@@ -795,20 +814,19 @@ class TestsPasswordReset:
     @pytest.mark.asyncio
     async def test_expired_reset_token_rejected(
         self,
-        session_db,
         client_for_tests,
         create_user_fixture,
+        create_password_reset_token_fixture,
     ):
         user, _ = await create_user_fixture()
         raw_token = "expired-test-token"
-        session_db.add(
-            PasswordResetToken(
+        await create_password_reset_token_fixture(
+            CreatePasswordResetTokenFixtureDTO(
                 user_id=user.id,
                 token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
                 expires_at=datetime.now(UTC) - timedelta(minutes=5),
             )
         )
-        await session_db.commit()
 
         res = await client_for_tests.post(
             "/auth/reset-password",

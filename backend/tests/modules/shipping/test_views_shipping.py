@@ -124,13 +124,13 @@ async def test_admin_shipping_permissions(client_for_tests, create_user_fixture)
 
 @pytest.mark.asyncio
 async def test_admin_crud_zones_copy_rates_bulk_and_dependencies(
-    session_db,
     client_for_tests,
     create_user_fixture,
+    seed_default_shipping_fixture,
 ):
     from tests.modules.users.fixtures.models_dto import CreateUserFixtureDTO
 
-    await init_shipping(session=session_db)
+    await seed_default_shipping_fixture()
     _, admin_token = await create_user_fixture(new_user=CreateUserFixtureDTO(role=UserRole.ADMIN))
     headers = {"Authorization": f"Bearer {admin_token}"}
 

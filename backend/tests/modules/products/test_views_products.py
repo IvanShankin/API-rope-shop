@@ -28,6 +28,9 @@ from tests.modules.product_application.fixtures.models_dto import (
     CreateProductApplicationFixtureDTO,
     CreateProductAssignedApplicationFixtureDTO,
 )
+from tests.modules.product_images.fixtures.models_dto import (
+    CreateProductImageFixtureDTO,
+)
 from tests.modules.product_specification.fixtures.models_dto import (
     CreateProductSpecificationFixtureDTO,
 )
@@ -1259,6 +1262,7 @@ class TestsForErrors:
         create_product_fixture,
         create_material_group_fixture,
         create_splice_material_fixture,
+        create_rope_product_fixture,
     ):
         """Удаление товара, у которого есть RopeConfiguratorSetting -> 204 No Content."""
         admin_user, access_token = await create_user_fixture(
@@ -1268,13 +1272,13 @@ class TestsForErrors:
         mg = await create_material_group_fixture()
         sm = await create_splice_material_fixture()
 
-        rope_prod = RopeConfiguratorSetting(
-            product_id=prod.id,
-            material_group_id=mg.id,
-            splice_material_id=sm.id,
+        await create_rope_product_fixture(
+            CreateRopeProductFixtureDTO(
+                product_id=prod.id,
+                material_group_id=mg.id,
+                splice_material_id=sm.id,
+            )
         )
-        session_db.add(rope_prod)
-        await session_db.commit()
 
         response = await client_for_tests.delete(
             f"/products/{prod.id}",
@@ -1297,6 +1301,7 @@ class TestsForErrors:
         client_for_tests,
         create_user_fixture,
         create_product_fixture,
+        create_product_image_fixture,
         config_fix,
     ):
         """Удаление товара с изображением и файлом на диске -> 204 No Content."""
@@ -1312,14 +1317,14 @@ class TestsForErrors:
         test_file.write_text("fake image content")
         assert test_file.exists()
 
-        img = ProductImage(
-            product_id=prod.id,
-            image_url=f"/{config_fix.paths.media.name}/{config_fix.paths.products.name}/{prod.id}/photo.webp",
-            index=1,
-            is_main=True,
+        await create_product_image_fixture(
+            CreateProductImageFixtureDTO(
+                product_id=prod.id,
+                image_url=f"/{config_fix.paths.media.name}/{config_fix.paths.products.name}/{prod.id}/photo.webp",
+                index=1,
+                is_main=True,
+            )
         )
-        session_db.add(img)
-        await session_db.commit()
 
         response = await client_for_tests.delete(
             f"/products/{prod.id}",

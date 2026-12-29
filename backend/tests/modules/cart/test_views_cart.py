@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 
 from src.modules.base.database_model import Language
 from src.modules.cart.hashing import hash_guest_token
@@ -19,227 +19,334 @@ from src.modules.cart.service import (
     GUEST_CART_HEADER_NAME,
     CartService,
 )
-from src.modules.colors.models import Color, ColorTranslation
-from src.modules.configurator_extra.models import (
-    BillingType,
-    ConfiguratorExtra,
-    ConfiguratorExtraTranslation,
-)
-from src.modules.configurator_setting.models import ConfiguratorSetting, Currency
-from src.modules.material_groups.models import MaterialGroup, MaterialGroupTranslation
-from src.modules.product_images.models import ProductImage
-from src.modules.products.models import (
-    PriceUnit,
-    Product,
-    ProductTranslation,
-    ProductType,
-    ProductVariant,
-)
-from src.modules.rope_allowed_splice.models import RopeAllowedSplice
-from src.modules.rope_product_color.models import ProductColor
-from src.modules.rope_products.models import RopeConfiguratorSetting
-from src.modules.splice_materials.models import SpliceMaterial
-from src.modules.splice_prices.models import SplicePriceRule
-from src.modules.splice_types.models import (
-    SpliceCategory,
-    SpliceType,
-    SpliceTypeTranslation,
-    SpliceVisualType,
-)
+from src.modules.configurator_extra.models import BillingType
+from src.modules.configurator_setting.models import Currency
+from src.modules.products.models import PriceUnit, ProductType
+from src.modules.splice_types.models import SpliceCategory, SpliceVisualType
 from src.modules.users.models import UserRole
-from src.tools.init_shipping import init_shipping
+from tests.modules.cart.fixtures.models_dto import CreateCartFixtureDTO
+from tests.modules.colors.fixtures.models_dto import CreateColorFixtureDTO
+from tests.modules.configurator_extra.fixtures.models_dto import (
+    CreateConfiguratorExtraFixtureDTO,
+)
+from tests.modules.configurator_setting.fixtures.models_dto import (
+    CreateConfiguratorSettingFixtureDTO,
+)
+from tests.modules.material_groups.fixtures.models_dto import (
+    CreateMaterialGroupFixtureDTO,
+)
+from tests.modules.product_images.fixtures.models_dto import (
+    CreateProductImageFixtureDTO,
+)
+from tests.modules.products.fixtures.models_dto import CreateProductFixtureDTO
+from tests.modules.rope_allowed_splice.fixtures.models_dto import (
+    CreateRopeAllowedSpliceFixtureDTO,
+)
+from tests.modules.rope_product_color.fixtures.models_dto import (
+    CreateRopeProductColorFixtureDTO,
+)
+from tests.modules.rope_products.fixtures.models_dto import (
+    CreateRopeProductFixtureDTO,
+    CreateRopeVariantFixtureDTO,
+)
+from tests.modules.splice_materials.fixtures.models_dto import (
+    CreateSpliceMaterialFixtureDTO,
+)
+from tests.modules.splice_prices.fixtures.models_dto import (
+    CreateSplicePriceRuleFixtureDTO,
+)
+from tests.modules.splice_types.fixtures.models_dto import CreateSpliceTypeFixtureDTO
 from tests.modules.users.fixtures.models_dto import CreateUserFixtureDTO
 
 
 @pytest_asyncio.fixture
-async def cart_seed(session_db):
+async def cart_seed(
+    seed_default_shipping_fixture,
+    create_configurator_setting_fixture,
+    create_color_fixture,
+    create_material_group_fixture,
+    create_splice_material_fixture,
+    create_splice_type_fixture,
+    create_splice_price_rule_fixture,
+    create_product_fixture,
+    create_product_image_fixture,
+    create_rope_product_fixture,
+    create_rope_variant_fixture,
+    create_rope_product_color_fixture,
+    create_rope_allowed_splice_fixture,
+    create_configurator_extra_fixture,
+):
     """Создаёт минимальный каталог, конфигуратор канатов, услуги, опции, настройки и тарифы DHL."""
-    await init_shipping(session=session_db)
+    await seed_default_shipping_fixture()
 
-    setting = ConfiguratorSetting(
-        min_length_m=1.0,
-        max_length_m=200.0,
-        splice_allowance_until_mm=12.0,
-        splice_allowance_until_m=0.6,
-        splice_allowance_over_m=1.0,
-        urgent_surcharge_per_splice=10.0,
-        urgent_max_splices=4,
-        standard_turnaround_hours=72,
-        urgent_turnaround_hours=24,
-        currency=Currency.EUR,
-        vat_rate=19.0,
-        vat_note="inkl. 19% MwSt.",
-    )
-    session_db.add(setting)
-
-    color_blue = Color(code="blue", hex="#0000FF", index=1, is_active=True)
-    color_red = Color(code="red", hex="#FF0000", index=2, is_active=True)
-    session_db.add_all([color_blue, color_red])
-    await session_db.flush()
-    session_db.add_all(
-        [
-            ColorTranslation(color_id=color_blue.id, locale=Language.GER, name="Blau"),
-            ColorTranslation(color_id=color_red.id, locale=Language.GER, name="Rot"),
-        ]
+    await create_configurator_setting_fixture(
+        CreateConfiguratorSettingFixtureDTO(
+            min_length_m=1.0,
+            max_length_m=200.0,
+            splice_allowance_until_mm=12.0,
+            splice_allowance_until_m=0.6,
+            splice_allowance_over_m=1.0,
+            urgent_surcharge_per_splice=10.0,
+            urgent_max_splices=4,
+            standard_turnaround_hours=72,
+            urgent_turnaround_hours=24,
+            currency=Currency.EUR,
+            vat_rate=19.0,
+            vat_note="inkl. 19% MwSt.",
+        )
     )
 
-    mat_group = MaterialGroup(code="hmpe", index=1, is_active=True)
-    session_db.add(mat_group)
-    await session_db.flush()
-    session_db.add(MaterialGroupTranslation(material_group_id=mat_group.id, locale=Language.GER, name="HMPE"))
+    color_blue = await create_color_fixture(
+        CreateColorFixtureDTO(
+            code="blue",
+            hex="#0000FF",
+            index=1,
+            is_active=True,
+            locale=Language.GER,
+            name="Blau",
+        )
+    )
+    color_red = await create_color_fixture(
+        CreateColorFixtureDTO(
+            code="red",
+            hex="#FF0000",
+            index=2,
+            is_active=True,
+            locale=Language.GER,
+            name="Rot",
+        )
+    )
 
-    splice_mat = SpliceMaterial(code="dyneema", name="Dyneema", is_active=True)
-    session_db.add(splice_mat)
-    await session_db.flush()
+    mat_group = await create_material_group_fixture(
+        CreateMaterialGroupFixtureDTO(
+            code="hmpe",
+            index=1,
+            is_active=True,
+            locale=Language.GER,
+            name="HMPE",
+        )
+    )
 
-    loop_type = SpliceType(
-        code="eye_splice",
-        category=SpliceCategory.LOOP,
-        visual_type=SpliceVisualType.AUG_SPLICE,
-        index=1,
-        is_active=True,
+    splice_mat = await create_splice_material_fixture(
+        CreateSpliceMaterialFixtureDTO(
+            code="dyneema",
+            name="Dyneema",
+            is_active=True,
+        )
     )
-    splice_type = SpliceType(
-        code="endless_splice",
-        category=SpliceCategory.SPLICE,
-        visual_type=SpliceVisualType.ENDLESS_SPLICE,
-        index=2,
-        is_active=True,
+
+    loop_type = await create_splice_type_fixture(
+        CreateSpliceTypeFixtureDTO(
+            code="eye_splice",
+            category=SpliceCategory.LOOP,
+            visual_type=SpliceVisualType.AUG_SPLICE,
+            index=1,
+            is_active=True,
+            locale=Language.GER,
+            name="Augspleiß",
+        )
     )
-    session_db.add_all([loop_type, splice_type])
-    await session_db.flush()
-    session_db.add_all(
-        [
-            SpliceTypeTranslation(splice_type_id=loop_type.id, locale=Language.GER, name="Augspleiß"),
-            SpliceTypeTranslation(splice_type_id=splice_type.id, locale=Language.GER, name="Endlosspleiß"),
-        ]
+    splice_type = await create_splice_type_fixture(
+        CreateSpliceTypeFixtureDTO(
+            code="endless_splice",
+            category=SpliceCategory.SPLICE,
+            visual_type=SpliceVisualType.ENDLESS_SPLICE,
+            index=2,
+            is_active=True,
+            locale=Language.GER,
+            name="Endlosspleiß",
+        )
     )
-    session_db.add_all(
-        [
-            SplicePriceRule(
-                splice_type_id=loop_type.id,
-                splice_material_id=splice_mat.id,
-                diameter_from_mm=4,
-                diameter_to_mm=20,
-                price=Decimal("20.00"),
-                is_active=True,
-            ),
-            SplicePriceRule(
-                splice_type_id=splice_type.id,
-                splice_material_id=splice_mat.id,
-                diameter_from_mm=4,
-                diameter_to_mm=20,
-                price=Decimal("35.00"),
-                is_active=True,
-            ),
-        ]
+    await create_splice_price_rule_fixture(
+        CreateSplicePriceRuleFixtureDTO(
+            splice_type_id=loop_type.id,
+            splice_material_id=splice_mat.id,
+            diameter_from_mm=4.0,
+            diameter_to_mm=20.0,
+            price=20.0,
+            is_active=True,
+        )
+    )
+    await create_splice_price_rule_fixture(
+        CreateSplicePriceRuleFixtureDTO(
+            splice_type_id=splice_type.id,
+            splice_material_id=splice_mat.id,
+            diameter_from_mm=4.0,
+            diameter_to_mm=20.0,
+            price=35.0,
+            is_active=True,
+        )
     )
 
     # 1. Канат для конфигуратора (с неактивным первым изображением и is_main=True вторым)
-    rope = Product(
-        slug="dyneema-rope",
-        product_type=ProductType.ROPE.value,
-        price_unit=PriceUnit.METER.value,
-        has_configurator=True,
-        is_active=True,
+    rope = await create_product_fixture(
+        CreateProductFixtureDTO(
+            slug="dyneema-rope",
+            product_type=ProductType.ROPE.value,
+            price_unit=PriceUnit.METER.value,
+            has_configurator=True,
+            is_active=True,
+            locale=Language.GER,
+            name="Dyneema Tau",
+        )
     )
-    session_db.add(rope)
-    await session_db.flush()
-    session_db.add(ProductTranslation(product_id=rope.id, locale=Language.GER, name="Dyneema Tau"))
-    session_db.add_all(
-        [
-            ProductImage(product_id=rope.id, image_url="/media/inactive.jpg", is_main=False, index=0, is_active=False),
-            ProductImage(product_id=rope.id, image_url="/media/main-rope.jpg", is_main=True, index=1, is_active=True),
-        ]
+    await create_product_image_fixture(
+        CreateProductImageFixtureDTO(
+            product_id=rope.id,
+            image_url="/media/inactive.jpg",
+            is_main=False,
+            index=0,
+            is_active=False,
+        )
     )
-    rope_var_10 = ProductVariant(
-        product_id=rope.id,
-        variant_name="10 mm",
-        size_value=Decimal("10.00"),
-        weight_g=Decimal("80.00"),
-        price=Decimal("5.00"),
-        is_active=True,
+    await create_product_image_fixture(
+        CreateProductImageFixtureDTO(
+            product_id=rope.id,
+            image_url="/media/main-rope.jpg",
+            is_main=True,
+            index=1,
+            is_active=True,
+        )
     )
-    rope_var_14 = ProductVariant(
-        product_id=rope.id,
-        variant_name="14 mm",
-        size_value=Decimal("14.00"),
-        weight_g=Decimal("120.00"),
-        price=Decimal("10.00"),
-        is_active=True,
+    rope_var_10 = await create_rope_variant_fixture(
+        CreateRopeVariantFixtureDTO(
+            product_id=rope.id,
+            variant_name="10 mm",
+            size_value=10.0,
+            weight_g=80.0,
+            price=5.0,
+            is_active=True,
+        )
     )
-    session_db.add_all([rope_var_10, rope_var_14])
-    session_db.add(
-        RopeConfiguratorSetting(
+    rope_var_14 = await create_rope_variant_fixture(
+        CreateRopeVariantFixtureDTO(
+            product_id=rope.id,
+            variant_name="14 mm",
+            size_value=14.0,
+            weight_g=120.0,
+            price=10.0,
+            is_active=True,
+        )
+    )
+    await create_rope_product_fixture(
+        CreateRopeProductFixtureDTO(
             product_id=rope.id,
             material_group_id=mat_group.id,
             splice_material_id=splice_mat.id,
             can_be_spliced=True,
         )
     )
-    session_db.add(ProductColor(product_id=rope.id, color_id=color_blue.id, index=0))
-    session_db.add(RopeAllowedSplice(product_id=rope.id, splice_type_id=loop_type.id))
-    session_db.add(RopeAllowedSplice(product_id=rope.id, splice_type_id=splice_type.id))
+    await create_rope_product_color_fixture(
+        CreateRopeProductColorFixtureDTO(
+            product_id=rope.id,
+            color_id=color_blue.id,
+            index=0,
+        )
+    )
+    await create_rope_allowed_splice_fixture(
+        CreateRopeAllowedSpliceFixtureDTO(
+            product_id=rope.id,
+            splice_type_id=loop_type.id,
+        )
+    )
+    await create_rope_allowed_splice_fixture(
+        CreateRopeAllowedSpliceFixtureDTO(
+            product_id=rope.id,
+            splice_type_id=splice_type.id,
+        )
+    )
 
     # 2. Штучный товар каталога
-    shackle = Product(
-        slug="soft-shackle",
-        product_type=ProductType.HARDWARE.value,
-        price_unit=PriceUnit.PIECE.value,
-        has_configurator=False,
-        is_active=True,
+    shackle = await create_product_fixture(
+        CreateProductFixtureDTO(
+            slug="soft-shackle",
+            product_type=ProductType.HARDWARE.value,
+            price_unit=PriceUnit.PIECE.value,
+            has_configurator=False,
+            is_active=True,
+            locale=Language.GER,
+            name="Softschäkel",
+        )
     )
-    session_db.add(shackle)
-    await session_db.flush()
-    session_db.add(ProductTranslation(product_id=shackle.id, locale=Language.GER, name="Softschäkel"))
-    shackle_var = ProductVariant(
-        product_id=shackle.id,
-        variant_name="M8",
-        size_value=Decimal("8.00"),
-        weight_g=Decimal("150.00"),
-        price=Decimal("25.00"),
-        is_active=True,
+    shackle_var = await create_rope_variant_fixture(
+        CreateRopeVariantFixtureDTO(
+            product_id=shackle.id,
+            variant_name="M8",
+            size_value=8.0,
+            weight_g=150.0,
+            price=25.0,
+            is_active=True,
+        )
     )
-    session_db.add(shackle_var)
 
     # 3. Метражный товар каталога
-    meter_product = Product(
-        slug="polyester-line",
-        product_type=ProductType.ROPE.value,
-        price_unit=PriceUnit.METER.value,
-        has_configurator=False,
-        is_active=True,
+    meter_product = await create_product_fixture(
+        CreateProductFixtureDTO(
+            slug="polyester-line",
+            product_type=ProductType.ROPE.value,
+            price_unit=PriceUnit.METER.value,
+            has_configurator=False,
+            is_active=True,
+            locale=Language.GER,
+            name="Polyester Leine",
+        )
     )
-    session_db.add(meter_product)
-    await session_db.flush()
-    session_db.add(ProductTranslation(product_id=meter_product.id, locale=Language.GER, name="Polyester Leine"))
-    meter_var = ProductVariant(
-        product_id=meter_product.id,
-        variant_name="8 mm",
-        size_value=Decimal("8.00"),
-        weight_g=Decimal("50.00"),
-        price=Decimal("2.00"),
-        is_active=True,
+    meter_var = await create_rope_variant_fixture(
+        CreateRopeVariantFixtureDTO(
+            product_id=meter_product.id,
+            variant_name="8 mm",
+            size_value=8.0,
+            weight_g=50.0,
+            price=2.0,
+            is_active=True,
+        )
     )
-    session_db.add(meter_var)
 
     # 4. Доп. опции всех 4 типов тарификации
-    extra_fixed = ConfiguratorExtra(code="setup_fee", price=Decimal("12.00"), billing_type=BillingType.FIXED, index=1, is_active=True)
-    extra_item = ConfiguratorExtra(code="label", price=Decimal("3.00"), billing_type=BillingType.PER_ITEM, index=2, is_active=True)
-    extra_meter = ConfiguratorExtra(code="coating", price=Decimal("1.50"), billing_type=BillingType.PER_METER, index=3, is_active=True)
-    extra_loop = ConfiguratorExtra(code="thimble", price=Decimal("6.00"), billing_type=BillingType.PER_LOOP, index=4, is_active=True)
-    session_db.add_all([extra_fixed, extra_item, extra_meter, extra_loop])
-    await session_db.flush()
-    session_db.add_all(
-        [
-            ConfiguratorExtraTranslation(extra_id=extra_fixed.id, locale=Language.GER, name="Setup"),
-            ConfiguratorExtraTranslation(extra_id=extra_item.id, locale=Language.GER, name="Label"),
-            ConfiguratorExtraTranslation(extra_id=extra_meter.id, locale=Language.GER, name="Coating"),
-            ConfiguratorExtraTranslation(extra_id=extra_loop.id, locale=Language.GER, name="Kausche"),
-        ]
+    extra_fixed = await create_configurator_extra_fixture(
+        CreateConfiguratorExtraFixtureDTO(
+            code="setup_fee",
+            price=12.0,
+            billing_type=BillingType.FIXED,
+            index=1,
+            is_active=True,
+            locale=Language.GER,
+            name="Setup",
+        )
     )
-
-    await session_db.commit()
+    extra_item = await create_configurator_extra_fixture(
+        CreateConfiguratorExtraFixtureDTO(
+            code="label",
+            price=3.0,
+            billing_type=BillingType.PER_ITEM,
+            index=2,
+            is_active=True,
+            locale=Language.GER,
+            name="Label",
+        )
+    )
+    extra_meter = await create_configurator_extra_fixture(
+        CreateConfiguratorExtraFixtureDTO(
+            code="coating",
+            price=1.5,
+            billing_type=BillingType.PER_METER,
+            index=3,
+            is_active=True,
+            locale=Language.GER,
+            name="Coating",
+        )
+    )
+    extra_loop = await create_configurator_extra_fixture(
+        CreateConfiguratorExtraFixtureDTO(
+            code="thimble",
+            price=6.0,
+            billing_type=BillingType.PER_LOOP,
+            index=4,
+            is_active=True,
+            locale=Language.GER,
+            name="Kausche",
+        )
+    )
 
     return {
         "color_blue": color_blue,
@@ -795,10 +902,12 @@ async def test_cart_isolation_availability_and_expired_cleanup(
     session_db,
     client_for_tests,
     create_user_fixture,
+    create_cart_fixture,
     cart_seed,
 ):
     _, token_a = await create_user_fixture(new_user=CreateUserFixtureDTO(role=UserRole.USER))
     _, token_b = await create_user_fixture(new_user=CreateUserFixtureDTO(role=UserRole.USER))
+    _, admin_token = await create_user_fixture(new_user=CreateUserFixtureDTO(role=UserRole.ADMIN))
 
     res_a = await client_for_tests.post(
         "/cart/items",
@@ -828,10 +937,12 @@ async def test_cart_isolation_availability_and_expired_cleanup(
     ).status_code == 404
 
     # Деактивация товара помечает позицию недоступной и исключает из суммы
-    await session_db.execute(
-        update(Product).where(Product.id == cart_seed["shackle"].id).values(is_active=False)
+    deactivate_res = await client_for_tests.patch(
+        f"/products/{cart_seed['shackle'].id}",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={"is_active": False},
     )
-    await session_db.commit()
+    assert deactivate_res.status_code == 200
 
     after_res = await client_for_tests.get(
         "/cart?country_code=DE",
@@ -845,16 +956,18 @@ async def test_cart_isolation_availability_and_expired_cleanup(
     assert after_dto.shipping_preview is None
 
     # Очистка просроченных гостевых корзин удаляет только просроченные гостевые
-    expired_guest = Cart(
-        guest_token_hash=hash_guest_token("expired-token"),
-        expires_at=datetime.now(UTC) - timedelta(days=1),
+    await create_cart_fixture(
+        CreateCartFixtureDTO(
+            guest_token_hash=hash_guest_token("expired-token"),
+            expires_at=datetime.now(UTC) - timedelta(days=1),
+        )
     )
-    active_guest = Cart(
-        guest_token_hash=hash_guest_token("active-token"),
-        expires_at=datetime.now(UTC) + timedelta(days=10),
+    await create_cart_fixture(
+        CreateCartFixtureDTO(
+            guest_token_hash=hash_guest_token("active-token"),
+            expires_at=datetime.now(UTC) + timedelta(days=10),
+        )
     )
-    session_db.add_all([expired_guest, active_guest])
-    await session_db.commit()
 
     service = CartService(
         cart_repo=CartRepository(session=session_db),

@@ -3,57 +3,77 @@ from decimal import Decimal
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from src.modules.base.database_model import Language
 from src.modules.cart.models import Cart
 from src.modules.cart.models_dto import CartResponseDTO
 from src.modules.cart.repository import CartItemRepository, CartRepository
-from src.modules.colors.models import Color, ColorTranslation
-from src.modules.configurator_extra.models import (
-    BillingType,
-    ConfiguratorExtra,
-    ConfiguratorExtraTranslation,
-)
-from src.modules.configurator_setting.models import ConfiguratorSetting, Currency
-from src.modules.material_groups.models import MaterialGroup, MaterialGroupTranslation
+from src.modules.configurator_extra.models import BillingType
+from src.modules.configurator_setting.models import Currency
 from src.modules.orders.exception import OrderPaymentConflict
 from src.modules.orders.models import OrderPaymentStatus, OrderStatus
 from src.modules.orders.models_dto import OrderListResponseDTO, OrderResponseDTO
 from src.modules.orders.repository import OrderRepository
 from src.modules.orders.service import OrderService
-from src.modules.products.models import (
-    PriceUnit,
-    Product,
-    ProductTranslation,
-    ProductType,
-    ProductVariant,
-)
-from src.modules.rope_allowed_splice.models import RopeAllowedSplice
-from src.modules.rope_product_color.models import ProductColor
-from src.modules.rope_products.models import RopeConfiguratorSetting
-from src.modules.settings.models import Settings
+from src.modules.products.models import PriceUnit, ProductType
 from src.modules.settings.repository import SettingsRepository
 from src.modules.settings.service import SettingsService
-from src.modules.splice_materials.models import SpliceMaterial
-from src.modules.splice_prices.models import SplicePriceRule
-from src.modules.splice_types.models import (
-    SpliceCategory,
-    SpliceType,
-    SpliceTypeTranslation,
-    SpliceVisualType,
+from src.modules.splice_types.models import SpliceCategory, SpliceVisualType
+from src.modules.users.models import AccountType, UserRole
+from tests.modules.colors.fixtures.models_dto import CreateColorFixtureDTO
+from tests.modules.configurator_extra.fixtures.models_dto import (
+    CreateConfiguratorExtraFixtureDTO,
 )
-from src.modules.users.models import AccountType, User, UserRole
-from src.tools.init_shipping import init_shipping
+from tests.modules.configurator_setting.fixtures.models_dto import (
+    CreateConfiguratorSettingFixtureDTO,
+)
+from tests.modules.material_groups.fixtures.models_dto import (
+    CreateMaterialGroupFixtureDTO,
+)
+from tests.modules.products.fixtures.models_dto import CreateProductFixtureDTO
+from tests.modules.rope_allowed_splice.fixtures.models_dto import (
+    CreateRopeAllowedSpliceFixtureDTO,
+)
+from tests.modules.rope_product_color.fixtures.models_dto import (
+    CreateRopeProductColorFixtureDTO,
+)
+from tests.modules.rope_products.fixtures.models_dto import (
+    CreateRopeProductFixtureDTO,
+    CreateRopeVariantFixtureDTO,
+)
+from tests.modules.settings.fixtures.models_dto import CreateSettingsFixtureDTO
+from tests.modules.splice_materials.fixtures.models_dto import (
+    CreateSpliceMaterialFixtureDTO,
+)
+from tests.modules.splice_prices.fixtures.models_dto import (
+    CreateSplicePriceRuleFixtureDTO,
+)
+from tests.modules.splice_types.fixtures.models_dto import CreateSpliceTypeFixtureDTO
 from tests.modules.users.fixtures.models_dto import CreateUserFixtureDTO
 
 
 @pytest_asyncio.fixture
-async def orders_seed(session_db):
-    await init_shipping(session=session_db)
+async def orders_seed(
+    seed_default_shipping_fixture,
+    create_settings_fixture,
+    create_configurator_setting_fixture,
+    create_color_fixture,
+    create_material_group_fixture,
+    create_splice_material_fixture,
+    create_splice_type_fixture,
+    create_splice_price_rule_fixture,
+    create_product_fixture,
+    create_rope_product_fixture,
+    create_rope_variant_fixture,
+    create_rope_product_color_fixture,
+    create_rope_allowed_splice_fixture,
+    create_configurator_extra_fixture,
+):
+    await seed_default_shipping_fixture()
 
-    session_db.add(
-        Settings(
+    await create_settings_fixture(
+        CreateSettingsFixtureDTO(
             telegram_notifications_enabled=False,
             email_notifications_enabled=False,
             company_name="Rope Pro Line",
@@ -66,8 +86,8 @@ async def orders_seed(session_db):
             workshop_hours="Mo-Fr 09:00-17:00",
         )
     )
-    session_db.add(
-        ConfiguratorSetting(
+    await create_configurator_setting_fixture(
+        CreateConfiguratorSettingFixtureDTO(
             min_length_m=1.0,
             max_length_m=200.0,
             splice_allowance_until_mm=12.0,
@@ -81,103 +101,131 @@ async def orders_seed(session_db):
         )
     )
 
-    color = Color(code="blue", hex="#0000FF", index=1, is_active=True)
-    session_db.add(color)
-    await session_db.flush()
-    session_db.add(ColorTranslation(color_id=color.id, locale=Language.GER, name="Blau"))
-
-    mat_group = MaterialGroup(code="hmpe", index=1, is_active=True)
-    session_db.add(mat_group)
-    await session_db.flush()
-    session_db.add(MaterialGroupTranslation(material_group_id=mat_group.id, locale=Language.GER, name="HMPE"))
-
-    splice_mat = SpliceMaterial(code="dyneema", name="Dyneema", is_active=True)
-    session_db.add(splice_mat)
-    await session_db.flush()
-
-    loop_type = SpliceType(
-        code="eye_splice",
-        category=SpliceCategory.LOOP,
-        visual_type=SpliceVisualType.AUG_SPLICE,
-        index=1,
-        is_active=True,
+    color = await create_color_fixture(
+        CreateColorFixtureDTO(
+            code="blue",
+            hex="#0000FF",
+            index=1,
+            is_active=True,
+            locale=Language.GER,
+            name="Blau",
+        )
     )
-    session_db.add(loop_type)
-    await session_db.flush()
-    session_db.add(SpliceTypeTranslation(splice_type_id=loop_type.id, locale=Language.GER, name="Augspleiß"))
-    session_db.add(
-        SplicePriceRule(
+    mat_group = await create_material_group_fixture(
+        CreateMaterialGroupFixtureDTO(
+            code="hmpe",
+            index=1,
+            is_active=True,
+            locale=Language.GER,
+            name="HMPE",
+        )
+    )
+    splice_mat = await create_splice_material_fixture(
+        CreateSpliceMaterialFixtureDTO(
+            code="dyneema",
+            name="Dyneema",
+            is_active=True,
+        )
+    )
+    loop_type = await create_splice_type_fixture(
+        CreateSpliceTypeFixtureDTO(
+            code="eye_splice",
+            category=SpliceCategory.LOOP,
+            visual_type=SpliceVisualType.AUG_SPLICE,
+            index=1,
+            is_active=True,
+            locale=Language.GER,
+            name="Augspleiß",
+        )
+    )
+    await create_splice_price_rule_fixture(
+        CreateSplicePriceRuleFixtureDTO(
             splice_type_id=loop_type.id,
             splice_material_id=splice_mat.id,
-            diameter_from_mm=4,
-            diameter_to_mm=20,
-            price=Decimal("20.00"),
+            diameter_from_mm=4.0,
+            diameter_to_mm=20.0,
+            price=20.0,
             is_active=True,
         )
     )
 
-    rope = Product(
-        slug="dyneema-rope",
-        product_type=ProductType.ROPE.value,
-        price_unit=PriceUnit.METER.value,
-        has_configurator=True,
-        is_active=True,
+    rope = await create_product_fixture(
+        CreateProductFixtureDTO(
+            slug="dyneema-rope",
+            product_type=ProductType.ROPE.value,
+            price_unit=PriceUnit.METER.value,
+            has_configurator=True,
+            is_active=True,
+            locale=Language.GER,
+            name="Dyneema Tau",
+        )
     )
-    session_db.add(rope)
-    await session_db.flush()
-    session_db.add(ProductTranslation(product_id=rope.id, locale=Language.GER, name="Dyneema Tau"))
-    rope_var = ProductVariant(
-        product_id=rope.id,
-        variant_name="10 mm",
-        size_value=Decimal("10.00"),
-        weight_g=Decimal("80.00"),
-        price=Decimal("5.00"),
-        is_active=True,
+    rope_var = await create_rope_variant_fixture(
+        CreateRopeVariantFixtureDTO(
+            product_id=rope.id,
+            variant_name="10 mm",
+            size_value=10.0,
+            weight_g=80.0,
+            price=5.0,
+            is_active=True,
+        )
     )
-    session_db.add(rope_var)
-    session_db.add(
-        RopeConfiguratorSetting(
+    await create_rope_product_fixture(
+        CreateRopeProductFixtureDTO(
             product_id=rope.id,
             material_group_id=mat_group.id,
             splice_material_id=splice_mat.id,
             can_be_spliced=True,
         )
     )
-    session_db.add(ProductColor(product_id=rope.id, color_id=color.id, index=0))
-    session_db.add(RopeAllowedSplice(product_id=rope.id, splice_type_id=loop_type.id))
-
-    shackle = Product(
-        slug="soft-shackle",
-        product_type=ProductType.HARDWARE.value,
-        price_unit=PriceUnit.PIECE.value,
-        has_configurator=False,
-        is_active=True,
+    await create_rope_product_color_fixture(
+        CreateRopeProductColorFixtureDTO(
+            product_id=rope.id,
+            color_id=color.id,
+            index=0,
+        )
     )
-    session_db.add(shackle)
-    await session_db.flush()
-    session_db.add(ProductTranslation(product_id=shackle.id, locale=Language.GER, name="Softschäkel"))
-    shackle_var = ProductVariant(
-        product_id=shackle.id,
-        variant_name="M8",
-        size_value=Decimal("8.00"),
-        weight_g=Decimal("200.00"),
-        price=Decimal("25.00"),
-        is_active=True,
+    await create_rope_allowed_splice_fixture(
+        CreateRopeAllowedSpliceFixtureDTO(
+            product_id=rope.id,
+            splice_type_id=loop_type.id,
+        )
     )
-    session_db.add(shackle_var)
 
-    extra_fixed = ConfiguratorExtra(
-        code="setup_fee",
-        price=Decimal("10.00"),
-        billing_type=BillingType.FIXED,
-        index=1,
-        is_active=True,
+    shackle = await create_product_fixture(
+        CreateProductFixtureDTO(
+            slug="soft-shackle",
+            product_type=ProductType.HARDWARE.value,
+            price_unit=PriceUnit.PIECE.value,
+            has_configurator=False,
+            is_active=True,
+            locale=Language.GER,
+            name="Softschäkel",
+        )
     )
-    session_db.add(extra_fixed)
-    await session_db.flush()
-    session_db.add(ConfiguratorExtraTranslation(extra_id=extra_fixed.id, locale=Language.GER, name="Setup"))
+    shackle_var = await create_rope_variant_fixture(
+        CreateRopeVariantFixtureDTO(
+            product_id=shackle.id,
+            variant_name="M8",
+            size_value=8.0,
+            weight_g=200.0,
+            price=25.0,
+            is_active=True,
+        )
+    )
 
-    await session_db.commit()
+    extra_fixed = await create_configurator_extra_fixture(
+        CreateConfiguratorExtraFixtureDTO(
+            code="setup_fee",
+            price=10.0,
+            billing_type=BillingType.FIXED,
+            index=1,
+            is_active=True,
+            locale=Language.GER,
+            name="Setup",
+        )
+    )
+
     return {
         "color": color,
         "splice_mat": splice_mat,
@@ -192,7 +240,6 @@ async def orders_seed(session_db):
 
 @pytest.mark.asyncio
 async def test_checkout_auth_and_validations(
-    session_db,
     client_for_tests,
     create_user_fixture,
     orders_seed,
@@ -202,7 +249,9 @@ async def test_checkout_auth_and_validations(
     assert (await client_for_tests.get("/orders/me/1")).status_code == 401
 
     _, token = await create_user_fixture(new_user=CreateUserFixtureDTO(role=UserRole.USER))
+    _, admin_token = await create_user_fixture(new_user=CreateUserFixtureDTO(role=UserRole.ADMIN))
     hdr = {"Authorization": f"Bearer {token}"}
+    admin_hdr = {"Authorization": f"Bearer {admin_token}"}
 
     # Пустая корзина -> 400
     empty_res = await client_for_tests.post(
@@ -247,10 +296,12 @@ async def test_checkout_auth_and_validations(
     assert us_res.status_code == 400
 
     # Недоступный товар в корзине -> 400, корзина сохраняется
-    await session_db.execute(
-        update(Product).where(Product.id == orders_seed["shackle"].id).values(is_active=False)
+    deactivate_res = await client_for_tests.patch(
+        f"/products/{orders_seed['shackle'].id}",
+        headers=admin_hdr,
+        json={"is_active": False},
     )
-    await session_db.commit()
+    assert deactivate_res.status_code == 200
 
     unavail_res = await client_for_tests.post(
         "/orders",
@@ -275,11 +326,9 @@ async def test_b2b_mixed_checkout_snapshots_workshop_visibility_and_paid_flow(
     orders_seed,
     config_fix,
 ):
-    user, token = await create_user_fixture(new_user=CreateUserFixtureDTO(role=UserRole.USER))
-    await session_db.execute(
-        update(User)
-        .where(User.id == user.id)
-        .values(
+    user, token = await create_user_fixture(
+        new_user=CreateUserFixtureDTO(
+            role=UserRole.USER,
             account_type=AccountType.B2B,
             full_name="Max Mustermann",
             phone="+4930123456",
@@ -295,7 +344,6 @@ async def test_b2b_mixed_checkout_snapshots_workshop_visibility_and_paid_flow(
             company_info="Marine rigging",
         )
     )
-    await session_db.commit()
 
     _, admin_token = await create_user_fixture(new_user=CreateUserFixtureDTO(role=UserRole.ADMIN))
     user_hdr = {"Authorization": f"Bearer {token}"}
@@ -382,10 +430,12 @@ async def test_b2b_mixed_checkout_snapshots_workshop_visibility_and_paid_flow(
     assert cart_dto.items_count == 0
 
     # Изменение цены товара в каталоге не должно менять снапшот заказа
-    await session_db.execute(
-        update(ProductVariant).where(ProductVariant.id == orders_seed["shackle_var"].id).values(price=Decimal("99.00"))
+    price_res = await client_for_tests.patch(
+        f"/rope_variants/{orders_seed['shackle_var'].id}",
+        headers=admin_hdr,
+        json={"price": 99.0},
     )
-    await session_db.commit()
+    assert price_res.status_code == 200
 
     # Админ видит адрес мастерской ещё до оплаты
     admin_get = await client_for_tests.get(f"/orders/admin/{order.id}", headers=admin_hdr)

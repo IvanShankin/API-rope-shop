@@ -192,7 +192,8 @@ class ShippingService:
     ) -> ShippingCalculateResponseDTO:
         zone = await self._resolve_zone_for_country(data.country_code)
         packaging_weight_g = await self._get_packaging_weight_g()
-        total_weight_g = (data.weight_g + packaging_weight_g) if data.weight_g > 0 else 0
+        has_parcel = data.weight_g > 0 or data.force_parcel
+        total_weight_g = (data.weight_g + packaging_weight_g) if has_parcel else 0
 
         threshold = (
             _quantize_eur(Decimal(str(zone.free_shipping_threshold_eur)))
@@ -204,7 +205,7 @@ class ShippingService:
         free_applied = threshold is not None and subtotal >= threshold
         if free_applied:
             shipping_eur = Decimal("0.00")
-            parcels_count = 1 if total_weight_g > 0 else 0
+            parcels_count = 1 if has_parcel else 0
             amount_to_free: Optional[Decimal] = Decimal("0.00")
         else:
             active_rates = [r for r in (zone.rates or []) if r.is_active]
@@ -223,7 +224,7 @@ class ShippingService:
             zone_code=zone.code,
             zone_name=zone.name,
             items_weight_g=data.weight_g,
-            packaging_weight_g=packaging_weight_g if data.weight_g > 0 else 0,
+            packaging_weight_g=packaging_weight_g if has_parcel else 0,
             total_weight_g=total_weight_g,
             parcels_count=parcels_count,
             shipping_eur=shipping_eur,

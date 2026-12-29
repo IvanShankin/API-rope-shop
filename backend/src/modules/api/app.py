@@ -11,6 +11,7 @@ from src.core.rate_limit import limiter
 from src.core.redis import create_redis_client
 from src.modules.api.exception_handler import register_exception_handlers
 from src.modules.auth.views import router as auth_router
+from src.modules.cart.views import router as cart_router
 from src.modules.categories.views import router as categories_router
 from src.modules.colors.views import router as colors_router
 from src.modules.configurator_extra.views import (
@@ -83,6 +84,7 @@ def _include_middlewares(app: FastAPI, config: Config) -> FastAPI:
 def _include_routers(app: FastAPI) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(user_router)
+    app.include_router(cart_router)
     app.include_router(splice_types_router)
     app.include_router(splice_materials_router)
     app.include_router(splice_prices_router)

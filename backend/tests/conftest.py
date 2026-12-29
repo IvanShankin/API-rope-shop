@@ -47,6 +47,9 @@ from src.modules.db_models import (
     ShippingRate,
     ShippingZone,
     ShippingZoneCountry,
+    Cart,
+    CartItem,
+    CartItemExtra,
 )
 from src.tools.creating_db import create_database
 
@@ -68,6 +71,9 @@ async def clearing_db(session_db: AsyncSession, app_fastapi):
     if hasattr(app_fastapi.state, "redis") and hasattr(app_fastapi.state.redis, "clear"):
         await app_fastapi.state.redis.clear()
     # Удаляем обязательно в таком порядке
+    await session_db.execute(delete(CartItemExtra))
+    await session_db.execute(delete(CartItem))
+    await session_db.execute(delete(Cart))
     await session_db.execute(delete(ShippingRate))
     await session_db.execute(delete(ShippingZoneCountry))
     await session_db.execute(delete(ShippingZone))

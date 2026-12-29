@@ -64,6 +64,7 @@ class RopeProductRepository(BaseRepository):
         if include_relations:
             stmt = stmt.options(
                 selectinload(RopeConfiguratorSetting.product).selectinload(Product.translations),
+                selectinload(RopeConfiguratorSetting.product).selectinload(Product.images),
                 selectinload(RopeConfiguratorSetting.product).selectinload(Product.variants),
                 selectinload(RopeConfiguratorSetting.product)
                 .selectinload(Product.colors)

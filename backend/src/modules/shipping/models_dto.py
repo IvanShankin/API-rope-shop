@@ -64,6 +64,7 @@ class ShippingCalculateRequestDTO(BaseModel):
     country_code: str = Field(min_length=2, max_length=2)
     weight_g: int = Field(ge=0)
     subtotal_eur: Decimal = Field(ge=0)
+    force_parcel: bool = False
 
     @field_validator("country_code", mode="before")
     @classmethod

@@ -50,6 +50,12 @@ from src.modules.shipping.models import (
     ShippingZone,
     ShippingZoneCountry,
 )
+from src.modules.cart.models import (
+    Cart,
+    CartItem,
+    CartItemExtra,
+    CartItemType,
+)
 
 __all__ = [
     "User",
@@ -103,4 +109,8 @@ __all__ = [
     "ShippingZone",
     "ShippingZoneCountry",
     "ShippingRate",
+    "Cart",
+    "CartItem",
+    "CartItemExtra",
+    "CartItemType",
 ]

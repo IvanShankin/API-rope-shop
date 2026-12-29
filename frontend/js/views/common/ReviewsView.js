@@ -9,7 +9,7 @@ export function reviewMarkup(items){
 }
 export function initReviews(){
   const root=document.querySelector('#reviews');if(!root)return;
-  const list=root.querySelector('.reviews__list');list.replaceChildren();
+  const list=root.querySelector('.reviews__list');
   const status=document.createElement('p');status.setAttribute('role','status');list.before(status);
   // По 6 отзывов: сначала первая страница, остальные — кнопкой «Показать ещё».
   const PAGE=6;let loaded=0;let total=0;let loading=false;

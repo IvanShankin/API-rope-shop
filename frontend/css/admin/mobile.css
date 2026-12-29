@@ -363,4 +363,28 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .admin-shipping-packaging {
+    align-items: stretch;
+  }
+
+  .admin-shipping-packaging > .field {
+    max-width: none;
+  }
+
+  .admin-shipping-packaging__actions {
+    padding-bottom: 0;
+  }
+
+  .admin-shipping-packaging__actions .btn {
+    width: 100%;
+  }
+
+  .admin-shipping-countries {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-shipping-rate-input {
+    max-width: 120px;
+  }
 }

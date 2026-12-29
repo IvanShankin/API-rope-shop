@@ -256,3 +256,22 @@ a.footer__studio:focus-visible {
 .to-top:hover .to-top__icon {
   transform: translateY(-3px);
 }
+
+.footer__top,
+.footer__bottom {
+  transition: opacity 0.15s ease;
+}
+
+html.rpl-i18n-pending .footer__top,
+html.rpl-i18n-pending .footer__bottom,
+html.rpl-contacts-pending .footer__top {
+  opacity: 0;
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .footer__top,
+  .footer__bottom {
+    transition: none;
+  }
+}

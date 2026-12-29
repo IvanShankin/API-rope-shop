@@ -1,5 +1,5 @@
 import { EU_COUNTRIES } from '../../api/customerAuthApi.js';
-import { escapeHtml, t } from '../../utils/shopFormatters.js';
+import { escapeHtml, t, withLang } from '../../utils/shopFormatters.js';
 
 export function renderAccountProfile(model) {
   const u = model.user;
@@ -102,34 +102,56 @@ export function renderAccountProfile(model) {
 }
 
 export function renderAccountSecurity(model) {
+  const u = model.user || {};
+  const hasPassword = u.has_password !== false;
+  const googleLinked = Boolean(u.google_linked);
+
+  const googleCardHtml = googleLinked ? `
+    <section class="account-section-card" style="max-width:540px;margin-bottom:16px;">
+      <div class="order-card__top" style="align-items:center;">
+        <h3 class="account-section-card__title">${t('Вход через Google')}</h3>
+        <span class="account-type-pill">${t('Подключён')}</span>
+      </div>
+      <p class="account-panel__subtitle" style="margin:0;">${t('Аккаунт связан с Google.')}</p>
+    </section>
+  ` : '';
+
+  const passwordSectionHtml = hasPassword ? `
+    <form class="account-form" data-security-form style="max-width:540px;" novalidate>
+      <div class="auth-field">
+        <label class="auth-label" for="sec-current">${t('Текущий пароль')}</label>
+        <input class="auth-input" type="password" id="sec-current" name="current_password" autocomplete="current-password" required>
+      </div>
+      <div class="auth-field">
+        <label class="auth-label" for="sec-new">${t('Новый пароль (от 8 символов)')}</label>
+        <input class="auth-input" type="password" id="sec-new" name="new_password" minlength="8" autocomplete="new-password" required>
+      </div>
+      <div class="auth-field">
+        <label class="auth-label" for="sec-confirm">${t('Повторите новый пароль')}</label>
+        <input class="auth-input" type="password" id="sec-confirm" name="confirm_password" minlength="8" autocomplete="new-password" required>
+      </div>
+      ${model.securityAlert ? `<div class="auth-alert auth-alert--${model.securityAlert.tone}" role="alert">${escapeHtml(model.securityAlert.message)}</div>` : ''}
+      <div class="account-form__footer">
+        <button type="submit" class="shop-btn shop-btn--primary">${t('Обновить пароль')}</button>
+      </div>
+    </form>
+  ` : `
+    <section class="account-section-card" style="max-width:540px;">
+      <h3 class="account-section-card__title">${t('Локальный пароль не задан')}</h3>
+      <p class="account-panel__subtitle" style="margin:0 0 16px;">${t('Вы входите через Google. При желании можно задать пароль для входа по e-mail через ссылку восстановления.')}</p>
+      <a class="shop-btn shop-btn--ghost" href="${withLang('/auth/?mode=forgot&switch=1')}">${t('Задать пароль по e-mail')}</a>
+    </section>
+  `;
+
   return `
     <div class="account-panel__head">
       <div>
         <h2 class="account-panel__title">${t('Безопасность')}</h2>
-        <p class="account-panel__subtitle">${t('Смена пароля от личного кабинета.')}</p>
+        <p class="account-panel__subtitle">${hasPassword ? t('Смена пароля от личного кабинета.') : t('Способы входа в личный кабинет.')}</p>
       </div>
     </div>
 
-    <form class="account-form" data-security-form novalidate>
-      <section class="account-section-card" style="max-width:540px;">
-        <h3 class="account-section-card__title">${t('Изменить пароль')}</h3>
-        <div class="auth-field">
-          <label class="auth-label" for="sec-current">${t('Текущий пароль')}</label>
-          <input class="auth-input" type="password" id="sec-current" name="current_password" autocomplete="current-password" required>
-        </div>
-        <div class="auth-field">
-          <label class="auth-label" for="sec-new">${t('Новый пароль (от 8 символов)')}</label>
-          <input class="auth-input" type="password" id="sec-new" name="new_password" minlength="8" autocomplete="new-password" required>
-        </div>
-        <div class="auth-field">
-          <label class="auth-label" for="sec-confirm">${t('Повторите новый пароль')}</label>
-          <input class="auth-input" type="password" id="sec-confirm" name="confirm_password" minlength="8" autocomplete="new-password" required>
-        </div>
-        ${model.securityAlert ? `<div class="auth-alert auth-alert--${model.securityAlert.tone}" role="alert">${escapeHtml(model.securityAlert.message)}</div>` : ''}
-        <div class="account-form__footer">
-          <button type="submit" class="shop-btn shop-btn--primary">${t('Обновить пароль')}</button>
-        </div>
-      </section>
-    </form>
+    ${googleCardHtml}
+    ${passwordSectionHtml}
   `;
 }

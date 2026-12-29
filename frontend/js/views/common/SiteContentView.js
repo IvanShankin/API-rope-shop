@@ -5,6 +5,28 @@ import {escapeHtml as esc} from '../../utils/text.js';
 import {mediaUrl} from '../../utils/media.js';
 import {translate as t} from '../../i18n/translate.js';
 
+const BLOCKS_CACHE_PREFIX = 'rpl_site_blocks_v1:';
+
+function readCachedBlocks(page, locale) {
+  try {
+    const raw = window.localStorage.getItem(`${BLOCKS_CACHE_PREFIX}${page}:${locale}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedBlocks(page, locale, blocks) {
+  try {
+    if (!Array.isArray(blocks)) return;
+    window.localStorage.setItem(`${BLOCKS_CACHE_PREFIX}${page}:${locale}`, JSON.stringify(blocks));
+  } catch {
+    // Ignore storage errors (private mode / quota).
+  }
+}
+
 export function renderBlocks(page,blocks,root=document) {
   for(const slot of contentSlots.filter(s=>s.page===page)) {
     const block=blocks.find(b=>b.block_code===slot.code&&b.is_active!==false);
@@ -28,10 +50,15 @@ export async function initSiteContent({initWork,initSwiper}) {
   // Тексты благотворительности хранятся в блоках главной (home_charity*), поэтому /charity/ берёт их оттуда.
   const page=({'':'home','/index':'home','/b2b':'b2b','/b2c':'b2c','/catalog':'catalog','/charity':'home','/charity/index':'home'})[path];
   const jobs=[];
-  if(page)jobs.push(api.blocks(page,apiLocale()).then(blocks=>renderBlocks(page,blocks)).catch(()=>{
-    // Keep the existing translated layout when the text service is unavailable.
-    console.warn('Тексты из API не загружены; показан текст макета.');
-  }));
+  if(page) {
+    const locale=apiLocale();
+    const cached=readCachedBlocks(page,locale);
+    if(cached)renderBlocks(page,cached);
+    jobs.push(api.blocks(page,locale).then(blocks=>{writeCachedBlocks(page,locale,blocks);renderBlocks(page,blocks);}).catch(()=>{
+      // Keep the existing translated layout when the text service is unavailable.
+      console.warn('Тексты из API не загружены; показан текст макета.');
+    }));
+  }
   // Плитки с просмотром (.work-gallery) — раздел из data-gallery-section (по умолчанию «Галерея работ»);
   // карусель .charity__gallery осталась для совместимости со старой главной.
   for(const [selector,defaultKind,layout] of [['.work-gallery','work_photos','grid'],['.charity__gallery','charity_photos','slider']]) {

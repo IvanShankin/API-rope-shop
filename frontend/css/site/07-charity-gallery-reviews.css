@@ -319,6 +319,34 @@
   background: rgba(15, 36, 66, 0.42);
 }
 
+.review-card--skeleton {
+  border-style: solid;
+  border-color: rgba(179, 207, 229, 0.12);
+  background: linear-gradient(
+    90deg,
+    rgba(179, 207, 229, 0.06) 25%,
+    rgba(179, 207, 229, 0.13) 50%,
+    rgba(179, 207, 229, 0.06) 75%
+  );
+  background-size: 200% 100%;
+  animation: review-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes review-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-card--skeleton {
+    animation: none;
+  }
+}
+
 .review-card__quote {
   width: 30px;
   height: auto;

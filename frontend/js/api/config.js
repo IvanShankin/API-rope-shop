@@ -14,9 +14,15 @@ export const API_CONFIG = {
   ENDPOINTS: {
     // Аутентификация и пользователи
     AUTH_LOGIN: '/auth/login',
+    AUTH_REGISTER: '/auth/register',
     AUTH_REFRESH: '/auth/refresh_tokens',
     AUTH_LOGOUT: '/auth/logout',
+    AUTH_GOOGLE_LOGIN: '/auth/google/login',
+    AUTH_GOOGLE_EXCHANGE: '/auth/google/exchange',
+    AUTH_FORGOT_PASSWORD: '/auth/forgot-password',
+    AUTH_RESET_PASSWORD: '/auth/reset-password',
     USERS_ME: '/users/me',
+    USERS_CHANGE_PASSWORD: '/users/change-password',
 
     // Заявки и заказы
     QUOTE_REQUESTS: '/quote_requests',

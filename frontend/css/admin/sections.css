@@ -577,6 +577,7 @@ form.product-editor:not(.admin-card) {
 /* форма добавления/изменения: отступ сверху при плавной прокрутке к ней */
 [data-config-editor],
 [data-color-editor],
+[data-shipping-editor],
 [data-product-editor],
 [data-content-editor],
 [data-variant-form] {
@@ -586,4 +587,172 @@ form.product-editor:not(.admin-card) {
 .admin-tariffs__table caption .admin-tariffs__title {
   font-weight: 700;
   color: var(--text);
+}
+
+/* --- доставка и тарифы ---------------------------------------------------- */
+#panel-shipping .admin-record-list__items {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
+#panel-shipping .admin-record-list__row {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+}
+
+#panel-shipping .admin-record-list__name {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.admin-shipping-packaging {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3) var(--sp-4);
+  margin: var(--sp-4) 0;
+}
+
+.admin-shipping-packaging > .field {
+  flex: 1 1 260px;
+  max-width: 360px;
+}
+
+.admin-shipping-packaging__actions {
+  display: flex;
+  align-items: center;
+  padding-bottom: 22px;
+}
+
+.admin-shipping-packaging__status {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.admin-shipping-packaging__status:empty {
+  display: none;
+}
+
+.admin-shipping-flags {
+  display: grid;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.admin-shipping-countries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--sp-2);
+}
+
+.admin-shipping-country {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.admin-shipping-country:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.admin-shipping-country input {
+  flex-shrink: 0;
+}
+
+.admin-shipping-country__label {
+  display: block;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.admin-shipping-country__owner {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.admin-shipping-rates-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.admin-shipping-rates-table {
+  width: 100%;
+  border-collapse: collapse;
+  display: table;
+}
+
+.admin-shipping-rates-table th,
+.admin-shipping-rates-table td {
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.admin-shipping-rates-table th {
+  background: var(--surface-2);
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+
+.admin-shipping-rate-weight {
+  display: grid;
+  gap: 4px;
+}
+
+.admin-shipping-rate-input {
+  max-width: 150px;
+  min-height: 40px;
+}
+
+.admin-shipping-rate-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.admin-shipping-rates-empty {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.admin-shipping-rates-toolbar {
+  margin-top: var(--sp-3);
+}
+
+.admin-shipping-calc {
+  margin-top: var(--sp-5);
+}
+
+.admin-shipping-calc__form {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.admin-shipping-calc__result {
+  display: grid;
+  gap: 6px;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: var(--fs-small);
+}
+
+.admin-shipping-calc__result p {
+  margin: 0;
+}
+
+.admin-shipping-calc__error {
+  color: var(--danger, #c0392b);
+  font-weight: 600;
 }

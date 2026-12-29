@@ -146,12 +146,33 @@ export function renderAccountOrders(model) {
   const selected = model.getSelectedOrder();
   if (selected) return renderOrderDetail(selected);
 
+  if (model.ordersLoading) {
+    return `
+      <div class="account-panel__head">
+        <div>
+          <h2 class="account-panel__title">${t('Мои заказы')}</h2>
+        </div>
+        <a class="shop-btn shop-btn--ghost" href="${withLang('/catalog/')}">${t('Перейти в каталог')}</a>
+      </div>
+
+      <div class="account-stats" aria-busy="true">
+        <div class="shop-skeleton shop-skeleton--stat" aria-hidden="true"></div>
+        <div class="shop-skeleton shop-skeleton--stat" aria-hidden="true"></div>
+        <div class="shop-skeleton shop-skeleton--stat" aria-hidden="true"></div>
+      </div>
+
+      <div class="order-list" aria-busy="true">
+        <div class="shop-skeleton shop-skeleton--card" aria-hidden="true"></div>
+        <div class="shop-skeleton shop-skeleton--card" aria-hidden="true"></div>
+      </div>
+    `;
+  }
+
   if (model.ordersError) {
     return `
       <div class="account-panel__head">
         <div>
           <h2 class="account-panel__title">${t('Мои заказы')}</h2>
-          <p class="account-panel__subtitle">${t('История заказов, статусы оплаты, доставка DHL и трек-номера.')}</p>
         </div>
       </div>
       <div class="auth-alert auth-alert--error" role="alert" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
@@ -168,7 +189,6 @@ export function renderAccountOrders(model) {
     <div class="account-panel__head">
       <div>
         <h2 class="account-panel__title">${t('Мои заказы')}</h2>
-        <p class="account-panel__subtitle">${t('История заказов, статусы оплаты, доставка DHL и трек-номера.')}</p>
       </div>
       <a class="shop-btn shop-btn--ghost" href="${withLang('/catalog/')}">${t('Перейти в каталог')}</a>
     </div>

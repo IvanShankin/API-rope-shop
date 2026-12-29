@@ -85,6 +85,7 @@ export function initPublicLanguage() {
     for(const child of node.childNodes) visit(child);
   };
   visit(document.documentElement);
+  document.documentElement.classList.remove('rpl-i18n-pending', 'rpl-i18n-page-pending');
   // Dynamic views replace their text nodes after API responses. Translate those nodes only.
   const observer = new MutationObserver(records => {
     const pending=new Set();

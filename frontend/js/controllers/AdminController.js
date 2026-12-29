@@ -1,4 +1,5 @@
 import {AdminSettingsController} from './AdminSettingsController.js';
+import {AdminShippingController} from './AdminShippingController.js';
 import {AdminContactsController} from './AdminContactsController.js';
 import {AdminReviewsController} from './AdminReviewsController.js';
 import { BaseController } from './BaseController.js';
@@ -61,6 +62,7 @@ export class AdminController extends BaseController {
     this.configController = new AdminConfigController(this.view.$('#panel-configurator'));
     this.groupsController = new AdminConfigController(this.view.$('#panel-groups'), { sections: ['categories'], title: 'Разделы каталога', onCatalogChanged: () => this.productsController.refreshGroups() });
     this.contentController=new AdminContentController(this.view.$('#panel-content'));
+    this.shippingController=new AdminShippingController(this.view.$('#panel-shipping'));
     this.settingsController=new AdminSettingsController(this.view.$('#panel-settings'));
     this.contactsController=new AdminContactsController(this.view.$('#panel-contacts'));
     this.reviewsController=new AdminReviewsController(this.view.$('#panel-reviews'));
@@ -132,6 +134,7 @@ export class AdminController extends BaseController {
     this.galleryController?.destroy();
     this.reviewsController?.destroy();
     this.contactsController?.destroy();
+    this.shippingController?.destroy();
     this.settingsController?.destroy();
     super.destroy();
   }

@@ -228,3 +228,116 @@ class TestSecretKeyValidation:
             service.create_access_token(user_id=1)
         with pytest.raises(ValueError, match="must not be empty"):
             service.decode_access_token("fake.jwt.token")
+
+
+class TestTurnstileSecurity:
+    def test_prod_requires_turnstile_secret_key(self, monkeypatch):
+        from src.core.config.config import AuthSecurityConfig, EnvConfig
+
+        monkeypatch.setenv("MODE", "PROD")
+        monkeypatch.setenv("SECRET_KEY", "S" * 48)
+        monkeypatch.delenv("TURNSTILE_SECRET_KEY", raising=False)
+        env = EnvConfig.build()
+        with pytest.raises(ValueError, match="TURNSTILE_SECRET_KEY"):
+            AuthSecurityConfig.build(conf_env=env)
+
+    def test_prod_derives_hostnames_excluding_localhost(self, monkeypatch):
+        from src.core.config.config import (
+            AuthSecurityConfig,
+            CorsConfig,
+            EnvConfig,
+            GoogleOAuthConfig,
+        )
+
+        monkeypatch.setenv("MODE", "PROD")
+        monkeypatch.setenv("SECRET_KEY", "S" * 48)
+        monkeypatch.setenv("TURNSTILE_SECRET_KEY", "ts-secret")
+        monkeypatch.setenv("FRONTEND_URL", "https://rope-pro-line.com")
+        monkeypatch.delenv("TURNSTILE_ALLOWED_HOSTNAMES", raising=False)
+        env = EnvConfig.build()
+        cors = CorsConfig.build()
+        google = GoogleOAuthConfig.build(env)
+        sec = AuthSecurityConfig.build(conf_env=env, cors_config=cors, google_oauth=google)
+        assert "rope-pro-line.com" in sec.turnstile_allowed_hostnames
+        assert "www.rope-pro-line.com" in sec.turnstile_allowed_hostnames
+        assert "localhost" not in sec.turnstile_allowed_hostnames
+        assert "127.0.0.1" not in sec.turnstile_allowed_hostnames
+
+    @pytest.mark.asyncio
+    async def test_verify_turnstile_fails_closed_in_prod_without_secret(self):
+        from types import SimpleNamespace
+
+        from src.modules.auth.captcha_service import CaptchaService
+        from src.modules.auth.exception import CaptchaVerificationError
+
+        cfg = SimpleNamespace(
+            env=SimpleNamespace(mode="PROD"),
+            auth_security=SimpleNamespace(turnstile_secret_key="", turnstile_allowed_hostnames=[]),
+        )
+        service = CaptchaService(config=cfg)
+        with pytest.raises(CaptchaVerificationError):
+            await service.verify_turnstile("some-token")
+
+    @pytest.mark.asyncio
+    async def test_verify_turnstile_skips_in_test_without_secret(self):
+        from types import SimpleNamespace
+
+        from src.modules.auth.captcha_service import CaptchaService
+
+        cfg = SimpleNamespace(
+            env=SimpleNamespace(mode="TEST"),
+            auth_security=SimpleNamespace(turnstile_secret_key="", turnstile_allowed_hostnames=[]),
+        )
+        service = CaptchaService(config=cfg)
+        await service.verify_turnstile(None)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "response_json,should_pass",
+        [
+            ({"success": True, "hostname": "rope-pro-line.com"}, True),
+            ({"success": True, "hostname": "WWW.ROPE-PRO-LINE.COM"}, True),
+            ({"success": True, "hostname": "staging.example.com"}, False),
+            ({"success": True}, False),
+            ({"success": False, "hostname": "rope-pro-line.com"}, False),
+        ],
+    )
+    async def test_verify_turnstile_checks_hostname(self, monkeypatch, response_json, should_pass):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        from src.modules.auth import captcha_service as mod
+        from src.modules.auth.exception import CaptchaVerificationError
+
+        fake_response = MagicMock()
+        fake_response.raise_for_status = MagicMock()
+        fake_response.json.return_value = response_json
+
+        class FakeAsyncClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            async def post(self, *args, **kwargs):
+                return fake_response
+
+        monkeypatch.setattr(mod.httpx, "AsyncClient", FakeAsyncClient)
+
+        cfg = SimpleNamespace(
+            env=SimpleNamespace(mode="PROD"),
+            auth_security=SimpleNamespace(
+                turnstile_secret_key="ts-secret",
+                turnstile_allowed_hostnames=["rope-pro-line.com", "www.rope-pro-line.com"],
+            ),
+        )
+        service = mod.CaptchaService(config=cfg)
+        if should_pass:
+            await service.verify_turnstile("valid-token", remote_ip="1.2.3.4")
+        else:
+            with pytest.raises(CaptchaVerificationError):
+                await service.verify_turnstile("valid-token", remote_ip="1.2.3.4")

@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from typing import List, Optional
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, AsyncEngine
@@ -26,7 +27,11 @@ class Config:
         self.order_tracking: OrderTrackingConfig = OrderTrackingConfig.build()
         self.rate_limit: RateLimitConfig = RateLimitConfig.build()
         self.google_oauth: GoogleOAuthConfig = GoogleOAuthConfig.build(self.env)
-        self.auth_security: AuthSecurityConfig = AuthSecurityConfig.build()
+        self.auth_security: AuthSecurityConfig = AuthSecurityConfig.build(
+            conf_env=self.env,
+            cors_config=self.cors,
+            google_oauth=self.google_oauth,
+        )
 
 
 _INSECURE_SECRET_KEYS = frozenset({
@@ -479,6 +484,7 @@ class AuthSecurityConfig(BaseModel):
     password_reset_token_expire_minutes: int = 60
     forgot_password_cooldown_seconds: int = 60
     turnstile_secret_key: str = ""
+    turnstile_allowed_hostnames: List[str] = []
     frontend_url: Optional[str] = None
 
     @property
@@ -486,8 +492,61 @@ class AuthSecurityConfig(BaseModel):
         return bool(self.turnstile_secret_key)
 
     @classmethod
-    def build(cls) -> "AuthSecurityConfig":
+    def _extract_allowed_hostnames(
+        cls,
+        *,
+        is_prod: bool,
+        frontend_url: Optional[str],
+        cors_config: Optional[CorsConfig],
+        google_oauth: Optional[GoogleOAuthConfig],
+    ) -> List[str]:
+        raw_hosts = os.getenv("TURNSTILE_ALLOWED_HOSTNAMES", "").strip()
+        if raw_hosts:
+            return [h.strip().lower() for h in raw_hosts.split(",") if h.strip()]
+
+        candidates: List[str] = []
+        if frontend_url:
+            candidates.append(frontend_url)
+        if google_oauth:
+            candidates.extend(google_oauth.allowed_redirect_uris)
+        if cors_config:
+            candidates.extend(cors_config.allow_origins)
+
+        hostnames: List[str] = []
+        seen: set[str] = set()
+        for url in candidates:
+            host = (urlparse(url).hostname or "").strip().lower()
+            if not host:
+                continue
+            if is_prod and host in ("localhost", "127.0.0.1", "::1"):
+                continue
+            if host not in seen:
+                seen.add(host)
+                hostnames.append(host)
+        return hostnames
+
+    @classmethod
+    def build(
+        cls,
+        conf_env: Optional[EnvConfig] = None,
+        cors_config: Optional[CorsConfig] = None,
+        google_oauth: Optional[GoogleOAuthConfig] = None,
+    ) -> "AuthSecurityConfig":
+        env_mode = (conf_env.mode if conf_env else os.getenv("MODE", "")).upper()
+        is_prod = env_mode in ("PROD", "PRODUCTION")
+        turnstile_secret_key = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
+        if is_prod and not turnstile_secret_key:
+            raise ValueError(
+                "TURNSTILE_SECRET_KEY environment variable must be set in production mode and cannot be empty."
+            )
+
         frontend_url = (os.getenv("FRONTEND_URL") or os.getenv("SITE_URL") or "").strip().rstrip("/") or None
+        allowed_hostnames = cls._extract_allowed_hostnames(
+            is_prod=is_prod,
+            frontend_url=frontend_url,
+            cors_config=cors_config,
+            google_oauth=google_oauth,
+        )
         return cls(
             login_max_attempts_per_ip_id=int(os.getenv("LOGIN_MAX_ATTEMPTS_PER_IP_ID", 5)),
             login_lockout_seconds_ip_id=int(os.getenv("LOGIN_LOCKOUT_SECONDS_IP_ID", 900)),
@@ -495,6 +554,7 @@ class AuthSecurityConfig(BaseModel):
             login_lockout_seconds_id=int(os.getenv("LOGIN_LOCKOUT_SECONDS_ID", 3600)),
             password_reset_token_expire_minutes=int(os.getenv("PASSWORD_RESET_TOKEN_EXPIRE_MINUTES", 60)),
             forgot_password_cooldown_seconds=int(os.getenv("FORGOT_PASSWORD_COOLDOWN_SECONDS", 60)),
-            turnstile_secret_key=os.getenv("TURNSTILE_SECRET_KEY", "").strip(),
+            turnstile_secret_key=turnstile_secret_key,
+            turnstile_allowed_hostnames=allowed_hostnames,
             frontend_url=frontend_url,
         )

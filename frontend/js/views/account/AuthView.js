@@ -58,8 +58,33 @@ export class AuthView extends BaseView {
     super(root);
   }
 
+  updateFeedback({ busy, alert }) {
+    const alertBox = this.$('[data-auth-alert]');
+    if (!alertBox) return false;
+    alertBox.innerHTML = alertHtml(alert);
+    this.$$('.auth-submit, [data-google-auth]').forEach((btn) => {
+      btn.disabled = Boolean(busy);
+    });
+    return true;
+  }
+
+  readPreservedValues() {
+    const form = this.$('[data-auth-form]');
+    if (!form) return {};
+    const names = ['email', 'company_name', 'vat_id', 'company_phone', 'company_website'];
+    const result = {};
+    names.forEach((name) => {
+      const field = form.elements?.[name];
+      if (field && typeof field.value === 'string') {
+        result[name] = field.value;
+      }
+    });
+    return result;
+  }
+
   renderForm(state) {
-    const { mode, accountType, alert, demoResetToken, busy } = state;
+    const { mode, accountType, alert, busy } = state;
+    const values = state.values || {};
 
     if (mode === 'forgot') {
       return `
@@ -68,14 +93,10 @@ export class AuthView extends BaseView {
         <form class="auth-form" data-auth-form="forgot" novalidate>
           <div class="auth-field">
             <label class="auth-label" for="forgot-email">E-mail</label>
-            <input type="email" id="forgot-email" name="email" class="auth-input" placeholder="name@example.de" autocomplete="email" required>
+            <input type="email" id="forgot-email" name="email" class="auth-input" value="${escapeHtml(values.email || '')}" placeholder="name@example.de" autocomplete="email" required>
           </div>
-          ${alertHtml(alert)}
-          ${demoResetToken ? `
-            <button type="button" class="shop-btn shop-btn--ghost" data-open-reset="${escapeHtml(demoResetToken)}">
-              ${t('Открыть ссылку сброса (демо)')}
-            </button>
-          ` : ''}
+          ${state.turnstileEnabled ? '<div class="auth-captcha" data-turnstile-slot></div>' : ''}
+          <div data-auth-alert>${alertHtml(alert)}</div>
           <button type="submit" class="auth-submit" ${busy ? 'disabled' : ''}>${t('Отправить ссылку')}</button>
           <div style="text-align:center;">
             <button type="button" class="auth-link" data-switch-mode="login">${t('← Вернуться ко входу')}</button>
@@ -105,7 +126,7 @@ export class AuthView extends BaseView {
             autocomplete: 'new-password',
             minlength: '8',
           })}
-          ${alertHtml(alert)}
+          <div data-auth-alert>${alertHtml(alert)}</div>
           <button type="submit" class="auth-submit" ${busy ? 'disabled' : ''}>${t('Сохранить пароль')}</button>
           <div style="text-align:center;">
             <button type="button" class="auth-link" data-switch-mode="login">${t('← Вернуться ко входу')}</button>
@@ -138,7 +159,7 @@ export class AuthView extends BaseView {
 
           <div class="auth-field">
             <label class="auth-label" for="reg-email">E-mail</label>
-            <input type="email" id="reg-email" name="email" class="auth-input" placeholder="name@example.de" autocomplete="email" required>
+            <input type="email" id="reg-email" name="email" class="auth-input" value="${escapeHtml(values.email || '')}" placeholder="name@example.de" autocomplete="email" required>
           </div>
 
           ${passwordFieldHtml({
@@ -164,24 +185,25 @@ export class AuthView extends BaseView {
               <p class="auth-b2b-fields__title">${t('Реквизиты компании (необязательно)')}</p>
               <div class="auth-field">
                 <label class="auth-label" for="reg-company-name">${t('Наименование компании / регистрация')} <span class="auth-label__optional">(${t('необязательно')})</span></label>
-                <input type="text" id="reg-company-name" name="company_name" class="auth-input" placeholder="Nordsee Yachting GmbH">
+                <input type="text" id="reg-company-name" name="company_name" class="auth-input" value="${escapeHtml(values.company_name || '')}" placeholder="Nordsee Yachting GmbH">
               </div>
               <div class="auth-field">
                 <label class="auth-label" for="reg-vat-id">${t('USt-IdNr. (VAT-номер)')} <span class="auth-label__optional">(${t('при наличии')})</span></label>
-                <input type="text" id="reg-vat-id" name="vat_id" class="auth-input" placeholder="DE123456789">
+                <input type="text" id="reg-vat-id" name="vat_id" class="auth-input" value="${escapeHtml(values.vat_id || '')}" placeholder="DE123456789">
               </div>
               <div class="auth-field">
                 <label class="auth-label" for="reg-company-phone">${t('Телефон компании')} <span class="auth-label__optional">(${t('необязательно')})</span></label>
-                <input type="tel" id="reg-company-phone" name="company_phone" class="auth-input" placeholder="+49 40 000000">
+                <input type="tel" id="reg-company-phone" name="company_phone" class="auth-input" value="${escapeHtml(values.company_phone || '')}" placeholder="+49 40 000000">
               </div>
               <div class="auth-field">
                 <label class="auth-label" for="reg-company-website">${t('Сайт или информация о деятельности')} <span class="auth-label__optional">(${t('необязательно')})</span></label>
-                <input type="text" id="reg-company-website" name="company_website" class="auth-input" placeholder="https://example.de">
+                <input type="text" id="reg-company-website" name="company_website" class="auth-input" value="${escapeHtml(values.company_website || '')}" placeholder="https://example.de">
               </div>
             </div>
           ` : ''}
 
-          ${alertHtml(alert)}
+          ${state.turnstileEnabled ? '<div class="auth-captcha" data-turnstile-slot></div>' : ''}
+          <div data-auth-alert>${alertHtml(alert)}</div>
           <button type="submit" class="auth-submit" ${busy ? 'disabled' : ''}>${t('Зарегистрироваться')}</button>
         </form>
       `;
@@ -192,7 +214,7 @@ export class AuthView extends BaseView {
       <form class="auth-form" data-auth-form="login" novalidate>
         <div class="auth-field">
           <label class="auth-label" for="login-email">E-mail</label>
-          <input type="email" id="login-email" name="email" class="auth-input" placeholder="name@example.de" autocomplete="email" required>
+          <input type="email" id="login-email" name="email" class="auth-input" value="${escapeHtml(values.email || '')}" placeholder="name@example.de" autocomplete="email" required>
         </div>
 
         <div class="auth-field">
@@ -208,7 +230,7 @@ export class AuthView extends BaseView {
           </div>
         </div>
 
-        ${alertHtml(alert)}
+        <div data-auth-alert>${alertHtml(alert)}</div>
         <button type="submit" class="auth-submit" ${busy ? 'disabled' : ''}>${t('Войти')}</button>
       </form>
     `;
@@ -258,10 +280,6 @@ export class AuthView extends BaseView {
     bindPhoneMasks(this.root);
     this.$$('[data-switch-mode]').forEach((btn) => {
       this.on(btn, 'click', () => handlers.onSwitchMode(btn.dataset.switchMode));
-    });
-
-    this.$$('[data-open-reset]').forEach((btn) => {
-      this.on(btn, 'click', () => handlers.onOpenReset(btn.dataset.openReset));
     });
 
     this.$$('[data-eye-target]').forEach((btn) => {

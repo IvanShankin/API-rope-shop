@@ -33,6 +33,7 @@ jobs:
           node scripts/check-catalog-filters.cjs
           node scripts/check-frontend-optimization.cjs
           node scripts/check-seo.cjs
+          node scripts/check-google-auth.cjs
 
   test_backend:
     name: Backend tests (Docker)

@@ -4,7 +4,7 @@ import { CustomerAccountModel } from '../models/CustomerAccountModel.js';
 import { renderAccountOrders } from '../views/account/AccountOrdersView.js';
 import { renderAccountProfile, renderAccountSecurity } from '../views/account/AccountProfileView.js';
 import { renderPaymentModal } from '../views/account/PaymentModalView.js';
-import { escapeHtml, t, withLang } from '../utils/shopFormatters.js';
+import { t, withLang } from '../utils/shopFormatters.js';
 import { bindPhoneMasks } from '../utils/phoneMask.js';
 import { createLogger } from '../utils/logger.js';
 
@@ -35,11 +35,22 @@ export class AccountController extends BaseController {
       this.model.setTab(hashTab);
     }
 
+    this.model.ordersLoading = true;
+    this.render();
+    if (customerAuthApi.isBackendSession()) {
+      const freshUser = await customerAuthApi.syncSession();
+      if (!freshUser) {
+        window.location.replace(withLang('/auth/?next=/account/'));
+        return;
+      }
+      this.model.setUser(freshUser);
+    }
     await this.loadOrders();
     this.render();
   }
 
   async loadOrders() {
+    this.model.ordersLoading = true;
     this.model.ordersError = null;
     try {
       this.model.setOrders(await customerAuthApi.getOrders());
@@ -47,6 +58,8 @@ export class AccountController extends BaseController {
       log.error('Failed to load orders', err);
       this.model.setOrders([]);
       this.model.ordersError = t('Не удалось загрузить список заказов. Попробуйте ещё раз.');
+    } finally {
+      this.model.ordersLoading = false;
     }
   }
 
@@ -59,8 +72,6 @@ export class AccountController extends BaseController {
   render() {
     if (!this.root) return;
     const m = this.model;
-    const u = m.user;
-    const isB2B = m.isB2B();
     const stats = m.getStats();
 
     let panelHtml = '';
@@ -71,23 +82,6 @@ export class AccountController extends BaseController {
     this.root.innerHTML = `
       <div class="shop-page">
         <div class="shop-page__inner" data-no-translate>
-          <header class="account-hero">
-            <div class="account-hero__main">
-              <div class="account-avatar" aria-hidden="true">${escapeHtml(m.getInitials())}</div>
-              <div>
-                <div class="account-hero__title-row">
-                  <h1 class="account-hero__title">${escapeHtml(m.getDisplayName())}</h1>
-                  <span class="account-type-pill ${isB2B ? 'account-type-pill--b2b' : ''}">${isB2B ? 'B2B' : 'B2C'}</span>
-                </div>
-                <p class="account-hero__email">${escapeHtml(u.email)}</p>
-              </div>
-            </div>
-            <div class="account-hero__actions">
-              <a class="shop-btn shop-btn--ghost" href="${withLang('/configurator/')}">${t('Конфигуратор')}</a>
-              <button type="button" class="shop-btn shop-btn--ghost" data-logout>${t('Выйти')}</button>
-            </div>
-          </header>
-
           <div class="account-layout">
             <aside class="account-nav" aria-label="${t('Разделы личного кабинета')}">
               <button type="button" class="account-nav__btn ${m.tab === 'orders' ? 'account-nav__btn--active' : ''}" data-account-tab="orders">
@@ -125,6 +119,12 @@ export class AccountController extends BaseController {
                   <span class="account-nav__count">${stats.unpaid}</span>
                 </button>
               ` : ''}
+              <button type="button" class="account-nav__btn account-nav__btn--logout" data-logout>
+                <span class="account-nav__left">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                  <span>${t('Выйти')}</span>
+                </span>
+              </button>
             </aside>
 
             <section class="account-panel">
@@ -147,8 +147,8 @@ export class AccountController extends BaseController {
       btn.addEventListener('click', () => this.setTab(btn.dataset.accountTab));
     });
 
-    this.root.querySelector('[data-logout]')?.addEventListener('click', () => {
-      customerAuthApi.logout();
+    this.root.querySelector('[data-logout]')?.addEventListener('click', async () => {
+      await customerAuthApi.logout();
       window.location.href = withLang('/auth/');
     });
 
@@ -180,6 +180,8 @@ export class AccountController extends BaseController {
     });
 
     this.root.querySelector('[data-retry-orders]')?.addEventListener('click', async () => {
+      m.ordersLoading = true;
+      this.render();
       await this.loadOrders();
       this.render();
     });

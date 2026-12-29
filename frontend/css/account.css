@@ -1,7 +1,13 @@
 /* Клиентская авторизация (/auth/) и Личный кабинет (/account/) */
 
+[data-account-app],
+[data-customer-auth] {
+  display: block;
+  min-height: 100vh;
+}
+
 .shop-page {
-  min-height: calc(100vh - var(--header-height, var(--header-h)));
+  min-height: 100vh;
   padding: calc(var(--header-height, 116px) + 28px) var(--gutter) clamp(48px, 6vw, 96px);
   position: relative;
 }
@@ -343,6 +349,13 @@
   color: var(--color-snow);
 }
 
+.auth-captcha {
+  display: flex;
+  justify-content: flex-start;
+  min-height: 65px;
+  margin: 2px 0;
+}
+
 .auth-submit {
   --button-fill: var(--color-mist);
   width: 100%;
@@ -658,15 +671,18 @@
 .account-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--color-line);
   margin-bottom: 22px;
 }
 
 .account-stat {
-  padding: 16px 18px;
-  border-radius: 18px;
-  border: 1px solid var(--color-line);
-  background: rgba(10, 25, 49, 0.56);
+  padding: 0;
+  border-radius: 0;
+  border: 0;
+  background: transparent;
 }
 
 .account-stat__label {
@@ -742,22 +758,18 @@
 /* Order cards */
 .order-list {
   display: grid;
-  gap: 14px;
+  gap: 0;
+  border-top: 1px solid var(--color-line);
 }
 
 .order-card {
   display: grid;
-  gap: 16px;
-  padding: 20px;
-  border-radius: 20px;
-  border: 1px solid var(--color-line);
-  background: rgba(10, 25, 49, 0.62);
-  transition: border-color 0.2s ease, background-color 0.2s ease;
-}
-
-.order-card:hover {
-  border-color: rgba(179, 207, 229, 0.36);
-  background: rgba(10, 25, 49, 0.8);
+  gap: 14px;
+  padding: 20px 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-line);
+  border-radius: 0;
+  background: transparent;
 }
 
 .order-card__top {
@@ -844,8 +856,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding-top: 14px;
-  border-top: 1px solid rgba(179, 207, 229, 0.12);
 }
 
 .order-card__summary {
@@ -1016,14 +1026,16 @@
 
 .order-items {
   display: grid;
-  gap: 12px;
+  gap: 0;
+  border-top: 1px solid var(--color-line);
 }
 
 .order-item {
-  padding: 18px;
-  border-radius: 18px;
-  border: 1px solid var(--color-line);
-  background: rgba(10, 25, 49, 0.56);
+  padding: 16px 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-line);
+  border-radius: 0;
+  background: transparent;
   display: grid;
   gap: 12px;
 }
@@ -1086,14 +1098,16 @@
 .order-summary-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-line);
 }
 
 .order-info-card {
-  padding: 18px;
-  border-radius: 18px;
-  border: 1px solid var(--color-line);
-  background: rgba(10, 25, 49, 0.5);
+  padding: 0;
+  border-radius: 0;
+  border: 0;
+  background: transparent;
 }
 
 .order-info-card__title {
@@ -1141,12 +1155,18 @@
 
 /* Profile & Security forms */
 .account-section-card {
-  padding: 20px;
-  border-radius: 20px;
-  border: 1px solid var(--color-line);
-  background: rgba(10, 25, 49, 0.52);
+  padding: 24px 0 0;
+  border: 0;
+  border-top: 1px solid var(--color-line);
+  border-radius: 0;
+  background: transparent;
   display: grid;
   gap: 16px;
+}
+
+.account-section-card:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .account-section-card__title {
@@ -1179,10 +1199,11 @@
 }
 
 .account-empty {
-  padding: 40px 24px;
+  padding: 36px 0;
   text-align: center;
-  border-radius: 20px;
-  border: 1px dashed rgba(179, 207, 229, 0.28);
+  border: 0;
+  border-top: 1px solid var(--color-line);
+  border-radius: 0;
   color: var(--color-text-muted);
 }
 
@@ -1281,6 +1302,59 @@
   justify-content: flex-end;
 }
 
+/* Skeleton placeholders */
+.shop-skeleton {
+  border-radius: 14px;
+  background: linear-gradient(
+    90deg,
+    rgba(179, 207, 229, 0.06) 25%,
+    rgba(179, 207, 229, 0.13) 50%,
+    rgba(179, 207, 229, 0.06) 75%
+  );
+  background-size: 200% 100%;
+  animation: shop-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes shop-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shop-skeleton {
+    animation: none;
+  }
+}
+
+.shop-skeleton--nav {
+  height: 240px;
+  border-radius: 22px;
+}
+
+.shop-skeleton--panel {
+  min-height: 460px;
+  border-radius: 26px;
+}
+
+.shop-skeleton--stat {
+  height: 84px;
+  border-radius: 18px;
+}
+
+.shop-skeleton--card {
+  height: 124px;
+  border-radius: 20px;
+}
+
+.shop-skeleton--auth-card {
+  height: 460px;
+  border-radius: 28px;
+}
+
 /* Responsive */
 @media (max-width: 1024px) {
   .account-layout {
@@ -1289,7 +1363,7 @@
 
   .account-nav {
     position: static;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     overflow-x: auto;
   }
 
@@ -1310,10 +1384,6 @@
   .account-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
-  }
-
-  .account-stat {
-    padding: 12px 14px;
   }
 
   .account-stat__value {
@@ -1365,10 +1435,16 @@
     border-radius: 20px;
   }
 
-  .order-card,
+  .order-card {
+    padding: 16px 0;
+  }
+
   .account-section-card {
-    padding: 14px;
-    border-radius: 16px;
+    padding: 20px 0 0;
+  }
+
+  .account-section-card:first-child {
+    padding-top: 0;
   }
 
   .auth-account-types {

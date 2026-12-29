@@ -670,3 +670,22 @@
   line-height: 1.45;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
+
+.header__nav,
+.header__actions {
+  transition: opacity 0.15s ease;
+}
+
+html.rpl-i18n-pending .header__nav,
+html.rpl-i18n-pending .header__actions,
+html.rpl-contacts-pending .header__actions {
+  opacity: 0;
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header__nav,
+  .header__actions {
+    transition: none;
+  }
+}

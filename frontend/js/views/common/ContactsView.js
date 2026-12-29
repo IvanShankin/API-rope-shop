@@ -4,6 +4,27 @@ import {translate as t} from '../../i18n/translate.js';
 import { createLogger } from '../../utils/logger.js';
 
 const log = createLogger('ContactsView');
+const CONTACTS_CACHE_KEY = 'rpl_public_contacts_v1';
+
+function readCachedContacts() {
+  try {
+    const raw = window.localStorage.getItem(CONTACTS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedContacts(data) {
+  try {
+    window.localStorage.setItem(CONTACTS_CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage errors (private mode / quota).
+  }
+}
+
 export function renderContacts(data,root=document){
   const links=contactLinks(data);
   for(const kind of ['phone','email'])for(const el of root.querySelectorAll(`[data-site-contact="${kind}"]`)){
@@ -23,7 +44,11 @@ export function renderContacts(data,root=document){
   for(const el of root.querySelectorAll('[data-site-contact="name"]')){el.textContent=data.name||'';el.hidden=!data.name;el.setAttribute('data-no-translate','');}
 }
 export function initContacts(){
-  if(document.querySelector('.admin')||document.querySelector('[data-contacts-status]'))return;
+  if(document.querySelector('.admin')){
+    document.documentElement.classList.remove('rpl-contacts-pending');
+    return;
+  }
+  if(document.querySelector('[data-contacts-status]'))return;
   document.querySelectorAll('a[href^="tel:"],a[href^="mailto:"]').forEach(el=>{
     el.dataset.siteContact=el.getAttribute('href').startsWith('tel:')?'phone':'email';el.hidden=true;el.removeAttribute('href');
   });
@@ -47,14 +72,19 @@ export function initContacts(){
     const text=document.createElement('p');text.dataset.siteContact='message';text.className='site-contact-text';text.hidden=true;channels.before(text);
   }
   const status=document.createElement('p');status.dataset.contactsStatus='';status.className='site-contact-status';status.setAttribute('role','status');(target||document.body).append(status);
+  const cached=readCachedContacts();
+  if(cached){
+    renderContacts(cached);
+    document.documentElement.classList.remove('rpl-contacts-pending');
+  }
   let busy=false;
   const load=async()=>{
-    if(busy)return;busy=true;status.textContent=t('Загружаем контакты…');
-    try{const contacts=await api.get();if(contacts)renderContacts(contacts);status.textContent='';}
+    if(busy)return;busy=true;if(!cached)status.textContent=t('Загружаем контакты…');
+    try{const contacts=await api.get();if(contacts){writeCachedContacts(contacts);renderContacts(contacts);}status.textContent='';}
     catch (err) {
       log.error('Failed to load public contacts', err);
       status.textContent=t('Не удалось загрузить контакты.');const retry=document.createElement('button');retry.type='button';retry.className='button button--ghost button--small';retry.textContent=t('Повторить');retry.addEventListener('click',load);status.append(' ',retry);}
-    finally{busy=false;}
+    finally{busy=false;document.documentElement.classList.remove('rpl-contacts-pending');}
   };
   return load();
 }

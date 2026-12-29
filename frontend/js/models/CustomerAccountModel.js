@@ -7,6 +7,7 @@ export class CustomerAccountModel {
     this.user = null;
     this.orders = [];
     this.ordersError = null;
+    this.ordersLoading = false;
     this.tab = 'orders';
     this.orderFilter = 'all';
     this.selectedOrderNumber = null;

@@ -237,6 +237,10 @@ export class ApiClient {
     return this.request(endpoint, { ...options, method: 'POST', data });
   }
 
+  put(endpoint, data, options = {}) {
+    return this.request(endpoint, { ...options, method: 'PUT', data });
+  }
+
   patch(endpoint, data, options = {}) {
     return this.request(endpoint, { ...options, method: 'PATCH', data });
   }

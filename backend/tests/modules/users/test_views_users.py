@@ -257,8 +257,12 @@ async def test_update_me_profile_and_b2b_fields(client_for_tests, create_user_fi
     )
 
     assert response.status_code == 200
+    assert "hashed_password" not in response.json()
+    assert "google_sub" not in response.json()
     parsed = UserResponse.model_validate(response.json())
     assert parsed.id == user.id
+    assert parsed.has_password is True
+    assert parsed.google_linked is False
     assert parsed.account_type == AccountType.B2B
     assert parsed.default_country_code == "DE"
     assert parsed.preferred_language == "de"

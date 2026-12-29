@@ -121,6 +121,10 @@ class TestsForSuccess:
         assert auth.user.account_type == AccountType.B2C
         assert auth.user.role == UserRole.USER
         assert auth.user.email_verified is False
+        assert auth.user.has_password is True
+        assert auth.user.google_linked is False
+        assert "hashed_password" not in response.json()["user"]
+        assert "google_sub" not in response.json()["user"]
         assert auth.user.last_login_at is not None
         assert auth.user.company_name is None
         assert auth.user.vat_id is None
@@ -130,6 +134,8 @@ class TestsForSuccess:
             headers={"Authorization": f"Bearer {auth.access_token}"},
         )
         assert me_res.status_code == 200
+        assert "hashed_password" not in me_res.json()
+        assert "google_sub" not in me_res.json()
         me = UserResponse.model_validate(me_res.json())
         assert comparison_models(auth.user, me)
 
@@ -479,6 +485,10 @@ class TestsGoogleOAuth:
             assert exchanged.user.email == "google.buyer@example.de"
             assert exchanged.user.account_type == AccountType.B2B
             assert exchanged.user.email_verified is True
+            assert exchanged.user.has_password is False
+            assert exchanged.user.google_linked is True
+            assert "hashed_password" not in exchange_res.json()["user"]
+            assert "google_sub" not in exchange_res.json()["user"]
             assert exchanged.user.full_name == "Hans Meyer"
             assert exchanged.next_url == "/account/"
 
@@ -505,6 +515,8 @@ class TestsGoogleOAuth:
         )
         assert reg_res.status_code == 201
         squatter_auth = AuthResponse.model_validate(reg_res.json())
+        assert squatter_auth.user.has_password is True
+        assert squatter_auth.user.google_linked is False
 
         fake_google = FakeGoogleOAuthService(
             config=config_fix,
@@ -537,6 +549,8 @@ class TestsGoogleOAuth:
             assert owner_auth.is_new_user is False
             assert owner_auth.user.id == squatter_auth.user.id
             assert owner_auth.user.email_verified is True
+            assert owner_auth.user.has_password is False
+            assert owner_auth.user.google_linked is True
 
             # Пароль сквоттера сброшен, старый refresh-токен отозван
             old_login = await client_for_tests.post(
@@ -735,3 +749,86 @@ class TestsPasswordReset:
             json={"token": raw_token, "new_password": "NewPassword123"},
         )
         assert res.status_code == 400
+
+    @pytest.mark.asyncio
+    async def test_google_user_reset_password_sets_has_password_and_keeps_google_linked(
+        self,
+        app_fastapi,
+        client_for_tests,
+        config_fix,
+    ):
+        fake_google = FakeGoogleOAuthService(
+            config=config_fix,
+            redis=app_fastapi.state.redis,
+            user_info=GoogleUserInfo(
+                sub="google-sub-set-password",
+                email="google.setpw@example.de",
+                email_verified=True,
+                full_name="Anna Weber",
+            ),
+        )
+        email_sender = CapturingEmailSender()
+        app_fastapi.dependency_overrides[get_google_oauth_service] = lambda: fake_google
+        app_fastapi.dependency_overrides[get_email_sender_service] = lambda: email_sender
+        try:
+            login_res = await client_for_tests.get(
+                "/auth/google/login",
+                headers={"Host": "localhost:8080"},
+                follow_redirects=False,
+            )
+            state = parse_qs(urlparse(login_res.headers["location"]).query)["state"][0]
+            cb_res = await client_for_tests.get(
+                "/auth/google/callback",
+                params={"code": "fake-code", "state": state},
+                headers={"Host": "localhost:8080"},
+                follow_redirects=False,
+            )
+            exchange_code = parse_qs(urlparse(cb_res.headers["location"]).query)["google_code"][0]
+            exchange_res = await client_for_tests.post("/auth/google/exchange", json={"code": exchange_code})
+            assert exchange_res.status_code == 200
+            google_auth = GoogleExchangeResponse.model_validate(exchange_res.json())
+            assert google_auth.user.has_password is False
+            assert google_auth.user.google_linked is True
+
+            # Устанавливаем локальный пароль через forgot-password -> reset-password
+            forgot_res = await client_for_tests.post(
+                "/auth/forgot-password",
+                json={"email": "google.setpw@example.de"},
+            )
+            assert forgot_res.status_code == 200
+            assert len(email_sender.sent) == 1
+            match = re.search(r"token=([A-Za-z0-9\-_]+)", email_sender.sent[0]["body"])
+            assert match is not None
+            raw_token = match.group(1)
+
+            reset_res = await client_for_tests.post(
+                "/auth/reset-password",
+                json={
+                    "token": raw_token,
+                    "new_password": "LocalPassword123",
+                    "confirm_password": "LocalPassword123",
+                },
+            )
+            assert reset_res.status_code == 200
+            ResetPasswordResponse.model_validate(reset_res.json())
+
+            login_pw_res = await client_for_tests.post(
+                "/auth/login",
+                data={"username": "google.setpw@example.de", "password": "LocalPassword123"},
+            )
+            assert login_pw_res.status_code == 200
+            access_token = login_pw_res.json()["access_token"]
+
+            me_res = await client_for_tests.get(
+                "/users/me",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            assert me_res.status_code == 200
+            assert "hashed_password" not in me_res.json()
+            assert "google_sub" not in me_res.json()
+            me = UserResponse.model_validate(me_res.json())
+            assert me.has_password is True
+            assert me.google_linked is True
+        finally:
+            app_fastapi.dependency_overrides.pop(get_google_oauth_service, None)
+            app_fastapi.dependency_overrides.pop(get_email_sender_service, None)

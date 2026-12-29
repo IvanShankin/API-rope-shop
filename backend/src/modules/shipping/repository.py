@@ -10,6 +10,10 @@ from src.modules.shipping.models import (
     ShippingZone,
     ShippingZoneCountry,
 )
+from src.modules.shipping.models_dto import (
+    ShippingRateInsertDTO,
+    ShippingZoneInsertDTO,
+)
 
 
 class ShippingZoneRepository(BaseRepository):
@@ -78,8 +82,8 @@ class ShippingZoneRepository(BaseRepository):
             stmt = stmt.where(ShippingZone.id != exclude_zone_id)
         await self.session.execute(stmt.values(is_default=False))
 
-    async def add_zone(self, data: dict[str, Any]) -> ShippingZone:
-        return self.add(data)
+    async def add_zone(self, data: ShippingZoneInsertDTO) -> ShippingZone:
+        return self.add(data.model_dump())
 
     async def update_zone(self, zone_id: int, values: dict[str, Any]) -> Optional[ShippingZone]:
         stmt = (
@@ -178,8 +182,8 @@ class ShippingRateRepository(BaseRepository):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def add_rate(self, data: dict[str, Any]) -> ShippingRate:
-        return self.add(data)
+    async def add_rate(self, data: ShippingRateInsertDTO) -> ShippingRate:
+        return self.add(data.model_dump())
 
     async def update_rate(self, rate_id: int, values: dict[str, Any]) -> Optional[ShippingRate]:
         stmt = (

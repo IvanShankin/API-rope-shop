@@ -1,5 +1,5 @@
 from datetime import datetime, UTC
-from typing import Any, List, Optional, Sequence
+from typing import List, Optional, Sequence
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 
 from src.modules.base.repository_model import BaseRepository
 from src.modules.cart.models import Cart, CartItem, CartItemExtra
+from src.modules.cart.models_dto import CartInsertDTO, CartItemInsertDTO, CartPatchDTO
 
 
 class CartRepository(BaseRepository):
@@ -52,10 +53,13 @@ class CartRepository(BaseRepository):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    def create_cart(self, data: dict[str, Any]) -> Cart:
-        return self.add(data)
+    def create_cart(self, data: CartInsertDTO) -> Cart:
+        return self.add(data.model_dump())
 
-    async def update_cart(self, cart_id: int, values: dict[str, Any]) -> None:
+    async def update_cart(self, cart_id: int, data: CartPatchDTO) -> None:
+        values = data.model_dump(exclude_unset=True)
+        if not values:
+            return
         stmt = (
             update(Cart)
             .where(Cart.id == cart_id)
@@ -104,8 +108,8 @@ class CartItemRepository(BaseRepository):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    def create_item(self, data: dict[str, Any]) -> CartItem:
-        return self.add(data)
+    def create_item(self, data: CartItemInsertDTO) -> CartItem:
+        return self.add(data.model_dump())
 
     def add_extras(self, cart_item_id: int, extra_ids: Sequence[int]) -> List[CartItemExtra]:
         created: List[CartItemExtra] = []

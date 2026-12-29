@@ -56,6 +56,14 @@ from src.modules.cart.models import (
     CartItemExtra,
     CartItemType,
 )
+from src.modules.orders.models import (
+    Order,
+    OrderItem,
+    OrderItemExtra,
+    OrderPaymentStatus,
+    OrderStatus,
+    order_number_seq,
+)
 
 __all__ = [
     "User",
@@ -113,4 +121,10 @@ __all__ = [
     "CartItem",
     "CartItemExtra",
     "CartItemType",
+    "Order",
+    "OrderItem",
+    "OrderItemExtra",
+    "OrderStatus",
+    "OrderPaymentStatus",
+    "order_number_seq",
 ]

@@ -1,6 +1,4 @@
-from typing import Any
-
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import AliasChoices, BaseModel, EmailStr, Field, model_validator
 
 from src.modules.users.models_dto import UserResponse
 
@@ -48,15 +46,10 @@ class ForgotPasswordResponse(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str = Field(min_length=1, max_length=512)
     new_password: str = Field(min_length=8)
-    confirm_password: str | None = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def populate_aliases(cls, data: Any) -> Any:
-        if isinstance(data, dict):
-            if "confirm_password" not in data and "new_password_confirm" in data:
-                data["confirm_password"] = data["new_password_confirm"]
-        return data
+    confirm_password: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("confirm_password", "new_password_confirm"),
+    )
 
     @model_validator(mode="after")
     def validate_password_match(self):

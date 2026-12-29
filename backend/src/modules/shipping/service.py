@@ -23,11 +23,13 @@ from src.modules.shipping.models_dto import (
     ShippingCalculateResponseDTO,
     ShippingPublicZoneDTO,
     ShippingRateCreateRequestDTO,
+    ShippingRateInsertDTO,
     ShippingRateResponseDTO,
     ShippingRateUpdateRequestDTO,
     ShippingTariffsPublicResponseDTO,
     ShippingZoneCountriesUpdateRequestDTO,
     ShippingZoneCreateRequestDTO,
+    ShippingZoneInsertDTO,
     ShippingZoneRatesBulkRequestDTO,
     ShippingZoneResponseDTO,
     ShippingZoneUpdateRequestDTO,
@@ -106,24 +108,7 @@ class ShippingService:
 
     @staticmethod
     def _to_zone_response(zone: ShippingZone) -> ShippingZoneResponseDTO:
-        countries = sorted(c.country_code for c in (zone.countries or []))
-        rates = [
-            ShippingRateResponseDTO.model_validate(r)
-            for r in sorted(zone.rates or [], key=lambda x: x.max_weight_g)
-        ]
-        return ShippingZoneResponseDTO(
-            id=zone.id,
-            code=zone.code,
-            name=zone.name,
-            free_shipping_threshold_eur=zone.free_shipping_threshold_eur,
-            is_default=zone.is_default,
-            is_active=zone.is_active,
-            index=zone.index,
-            countries=countries,
-            rates=rates,
-            created_at=zone.created_at,
-            updated_at=zone.updated_at,
-        )
+        return ShippingZoneResponseDTO.model_validate(zone)
 
     async def _get_packaging_weight_g(self) -> int:
         if self.settings_service is None:
@@ -267,14 +252,14 @@ class ShippingService:
                 await self.session_db.flush()
 
             zone = await self.zone_repo.add_zone(
-                {
-                    "code": data.code,
-                    "name": data.name.strip(),
-                    "free_shipping_threshold_eur": data.free_shipping_threshold_eur,
-                    "is_default": data.is_default,
-                    "is_active": data.is_active,
-                    "index": data.index,
-                }
+                ShippingZoneInsertDTO(
+                    code=data.code,
+                    name=data.name.strip(),
+                    free_shipping_threshold_eur=data.free_shipping_threshold_eur,
+                    is_default=data.is_default,
+                    is_active=data.is_active,
+                    index=data.index,
+                )
             )
             await self.session_db.flush()
 
@@ -286,12 +271,12 @@ class ShippingService:
 
             for rate in source_rates:
                 await self.rate_repo.add_rate(
-                    {
-                        "zone_id": zone.id,
-                        "max_weight_g": rate.max_weight_g,
-                        "price_eur": rate.price_eur,
-                        "is_active": rate.is_active,
-                    }
+                    ShippingRateInsertDTO(
+                        zone_id=zone.id,
+                        max_weight_g=rate.max_weight_g,
+                        price_eur=rate.price_eur,
+                        is_active=rate.is_active,
+                    )
                 )
 
             await self.session_db.commit()
@@ -426,12 +411,12 @@ class ShippingService:
 
         try:
             rate = await self.rate_repo.add_rate(
-                {
-                    "zone_id": zone_id,
-                    "max_weight_g": data.max_weight_g,
-                    "price_eur": data.price_eur,
-                    "is_active": data.is_active,
-                }
+                ShippingRateInsertDTO(
+                    zone_id=zone_id,
+                    max_weight_g=data.max_weight_g,
+                    price_eur=data.price_eur,
+                    is_active=data.is_active,
+                )
             )
             await self.session_db.commit()
             await self.session_db.refresh(rate)
@@ -486,12 +471,12 @@ class ShippingService:
                     )
                 else:
                     await self.rate_repo.add_rate(
-                        {
-                            "zone_id": zone_id,
-                            "max_weight_g": item.max_weight_g,
-                            "price_eur": item.price_eur,
-                            "is_active": item.is_active,
-                        }
+                        ShippingRateInsertDTO(
+                            zone_id=zone_id,
+                            max_weight_g=item.max_weight_g,
+                            price_eur=item.price_eur,
+                            is_active=item.is_active,
+                        )
                     )
 
             await self.session_db.commit()

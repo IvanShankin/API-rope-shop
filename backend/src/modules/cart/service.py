@@ -14,14 +14,17 @@ from src.modules.cart.exception import (
     CartValidationError,
 )
 from src.modules.cart.hashing import compute_item_config_hash, hash_guest_token
-from src.modules.cart.models import Cart, CartItem, CartItemType
+from src.modules.cart.models import Cart, CartItemType
 from src.modules.cart.models_dto import (
     CartCountResponseDTO,
+    CartInsertDTO,
     CartItemCreateDTO,
+    CartItemInsertDTO,
     CartItemUpdateDTO,
     CartMergeRequestDTO,
     CartMergeResponseDTO,
     CartMergeSkippedItemDTO,
+    CartPatchDTO,
     CartResponseDTO,
     CartUpdateDTO,
     CatalogCartItemCreateDTO,
@@ -39,72 +42,52 @@ GUEST_CART_COOKIE_NAME = "rpl_cart_token"
 GUEST_CART_HEADER_NAME = "X-Cart-Token"
 
 
-def _build_item_fields(
+def _compute_hash_and_extras(
     data: CartItemCreateDTO,
     *,
     resolved_length_m: Optional[Decimal] = None,
-) -> tuple[dict, List[int], str]:
+) -> tuple[str, List[int]]:
     if isinstance(data, CatalogCartItemCreateDTO):
-        effective_length = resolved_length_m
-        fields = {
-            "item_type": CartItemType.CATALOG,
-            "product_id": data.product_id,
-            "variant_id": data.variant_id,
-            "color_id": data.color_id,
-            "length_m": effective_length,
-        }
-        config_hash = compute_item_config_hash(
-            CartItemType.CATALOG,
-            product_id=data.product_id,
-            variant_id=data.variant_id,
-            color_id=data.color_id,
-            length_m=effective_length,
+        return (
+            compute_item_config_hash(
+                CartItemType.CATALOG,
+                product_id=data.product_id,
+                variant_id=data.variant_id,
+                color_id=data.color_id,
+                length_m=resolved_length_m,
+            ),
+            [],
         )
-        return fields, [], config_hash
 
     if isinstance(data, RopeConfigCartItemCreateDTO):
-        fields = {
-            "item_type": CartItemType.ROPE_CONFIG,
-            "product_id": data.product_id,
-            "color_id": data.color_id,
-            "diameter_mm": Decimal(str(data.diameter_mm)),
-            "length_m": Decimal(str(data.length_m)),
-            "end_a_type_id": data.end_a_type_id,
-            "end_a_eye_size_cm": Decimal(str(data.end_a_eye_size_cm)) if data.end_a_eye_size_cm is not None else None,
-            "end_b_type_id": data.end_b_type_id,
-            "end_b_eye_size_cm": Decimal(str(data.end_b_eye_size_cm)) if data.end_b_eye_size_cm is not None else None,
-        }
-        config_hash = compute_item_config_hash(
-            CartItemType.ROPE_CONFIG,
-            product_id=data.product_id,
-            color_id=data.color_id,
-            diameter_mm=data.diameter_mm,
-            length_m=data.length_m,
-            end_a_type_id=data.end_a_type_id,
-            end_a_eye_size_cm=data.end_a_eye_size_cm,
-            end_b_type_id=data.end_b_type_id,
-            end_b_eye_size_cm=data.end_b_eye_size_cm,
-            extra_ids=data.extra_ids,
+        return (
+            compute_item_config_hash(
+                CartItemType.ROPE_CONFIG,
+                product_id=data.product_id,
+                color_id=data.color_id,
+                diameter_mm=data.diameter_mm,
+                length_m=data.length_m,
+                end_a_type_id=data.end_a_type_id,
+                end_a_eye_size_cm=data.end_a_eye_size_cm,
+                end_b_type_id=data.end_b_type_id,
+                end_b_eye_size_cm=data.end_b_eye_size_cm,
+                extra_ids=data.extra_ids,
+            ),
+            list(data.extra_ids),
         )
-        return fields, list(data.extra_ids), config_hash
 
     if isinstance(data, ServiceCartItemCreateDTO):
-        fields = {
-            "item_type": data.item_type,
-            "splice_type_id": data.splice_type_id,
-            "splice_material_id": data.splice_material_id,
-            "diameter_mm": Decimal(str(data.diameter_mm)),
-            "eye_size_cm": Decimal(str(data.eye_size_cm)) if data.eye_size_cm is not None else None,
-        }
-        config_hash = compute_item_config_hash(
-            data.item_type,
-            splice_type_id=data.splice_type_id,
-            splice_material_id=data.splice_material_id,
-            diameter_mm=data.diameter_mm,
-            eye_size_cm=data.eye_size_cm,
-            extra_ids=data.extra_ids,
+        return (
+            compute_item_config_hash(
+                data.item_type,
+                splice_type_id=data.splice_type_id,
+                splice_material_id=data.splice_material_id,
+                diameter_mm=data.diameter_mm,
+                eye_size_cm=data.eye_size_cm,
+                extra_ids=data.extra_ids,
+            ),
+            list(data.extra_ids),
         )
-        return fields, list(data.extra_ids), config_hash
 
     raise CartValidationError("Unsupported cart item type")
 
@@ -165,14 +148,7 @@ class CartService:
 
         if user is not None:
             try:
-                cart = self.cart_repo.create_cart(
-                    {
-                        "user_id": user.id,
-                        "guest_token_hash": None,
-                        "is_urgent": False,
-                        "expires_at": None,
-                    }
-                )
+                cart = self.cart_repo.create_cart(CartInsertDTO(user_id=user.id))
                 await self.session_db.flush()
                 return (await self.cart_repo.get_by_id_with_items(cart.id)) or cart, None
             except IntegrityError:
@@ -184,12 +160,10 @@ class CartService:
 
         new_raw_token = secrets.token_urlsafe(32)
         cart = self.cart_repo.create_cart(
-            {
-                "user_id": None,
-                "guest_token_hash": hash_guest_token(new_raw_token),
-                "is_urgent": False,
-                "expires_at": self._guest_expires_at(),
-            }
+            CartInsertDTO(
+                guest_token_hash=hash_guest_token(new_raw_token),
+                expires_at=self._guest_expires_at(),
+            )
         )
         await self.session_db.flush()
         return (await self.cart_repo.get_by_id_with_items(cart.id)) or cart, new_raw_token
@@ -250,8 +224,7 @@ class CartService:
     ) -> Tuple[CartResponseDTO, Optional[str]]:
         # Строго валидируем до создания/модификации корзины
         resolved_preview = await self.pricing_service.validate_create_dto(data=data, locale=locale)
-
-        fields, extra_ids, config_hash = _build_item_fields(
+        config_hash, extra_ids = _compute_hash_and_extras(
             data,
             resolved_length_m=resolved_preview.length_m,
         )
@@ -295,24 +268,24 @@ class CartService:
                 if len(cart.items or []) >= MAX_CART_ITEMS:
                     raise CartLimitExceeded(f"Cart cannot contain more than {MAX_CART_ITEMS} distinct items.")
                 created_item = self.cart_item_repo.create_item(
-                    {
-                        "cart_id": cart.id,
-                        "quantity": data.quantity,
-                        "config_hash": config_hash,
-                        **fields,
-                    }
+                    CartItemInsertDTO.from_create_dto(
+                        cart_id=cart.id,
+                        data=data,
+                        config_hash=config_hash,
+                        resolved_length_m=resolved_preview.length_m,
+                    )
                 )
                 await self.session_db.flush()
                 if extra_ids:
                     self.cart_item_repo.add_extras(created_item.id, extra_ids)
 
-            cart_updates = {}
+            cart_patch = CartPatchDTO()
             if data.is_urgent is True and not cart.is_urgent:
-                cart_updates["is_urgent"] = True
+                cart_patch.is_urgent = True
             if user is None:
-                cart_updates["expires_at"] = self._guest_expires_at()
-            if cart_updates:
-                await self.cart_repo.update_cart(cart.id, cart_updates)
+                cart_patch.expires_at = self._guest_expires_at()
+            if cart_patch.model_fields_set:
+                await self.cart_repo.update_cart(cart.id, cart_patch)
 
             await self.session_db.commit()
         except (CartLimitExceeded, CartValidationError):
@@ -372,7 +345,7 @@ class CartService:
         try:
             await self.cart_item_repo.update_quantity(item.id, data.quantity)
             if user is None:
-                await self.cart_repo.update_cart(cart.id, {"expires_at": self._guest_expires_at()})
+                await self.cart_repo.update_cart(cart.id, CartPatchDTO(expires_at=self._guest_expires_at()))
             await self.session_db.commit()
         except Exception as e:
             await self.session_db.rollback()
@@ -400,10 +373,10 @@ class CartService:
             await self._validate_urgent_splices_for_cart(cart=cart, locale=locale)
 
         try:
-            updates = {"is_urgent": data.is_urgent}
+            patch = CartPatchDTO(is_urgent=data.is_urgent)
             if user is None:
-                updates["expires_at"] = self._guest_expires_at()
-            await self.cart_repo.update_cart(cart.id, updates)
+                patch.expires_at = self._guest_expires_at()
+            await self.cart_repo.update_cart(cart.id, patch)
             await self.session_db.commit()
         except Exception as e:
             await self.session_db.rollback()
@@ -437,7 +410,7 @@ class CartService:
         try:
             await self.cart_item_repo.delete_item(item.id)
             if user is None:
-                await self.cart_repo.update_cart(cart.id, {"expires_at": self._guest_expires_at()})
+                await self.cart_repo.update_cart(cart.id, CartPatchDTO(expires_at=self._guest_expires_at()))
             await self.session_db.commit()
         except Exception as e:
             await self.session_db.rollback()
@@ -469,10 +442,10 @@ class CartService:
 
         try:
             await self.cart_item_repo.delete_by_cart_id(cart.id)
-            updates = {"is_urgent": False}
+            patch = CartPatchDTO(is_urgent=False)
             if user is None:
-                updates["expires_at"] = self._guest_expires_at()
-            await self.cart_repo.update_cart(cart.id, updates)
+                patch.expires_at = self._guest_expires_at()
+            await self.cart_repo.update_cart(cart.id, patch)
             await self.session_db.commit()
         except Exception as e:
             await self.session_db.rollback()
@@ -538,24 +511,7 @@ class CartService:
                         )
                     else:
                         created = self.cart_item_repo.create_item(
-                            {
-                                "cart_id": user_cart.id,
-                                "item_type": g_item.item_type,
-                                "quantity": g_item.quantity,
-                                "config_hash": g_item.config_hash,
-                                "product_id": g_item.product_id,
-                                "variant_id": g_item.variant_id,
-                                "color_id": g_item.color_id,
-                                "length_m": g_item.length_m,
-                                "diameter_mm": g_item.diameter_mm,
-                                "end_a_type_id": g_item.end_a_type_id,
-                                "end_a_eye_size_cm": g_item.end_a_eye_size_cm,
-                                "end_b_type_id": g_item.end_b_type_id,
-                                "end_b_eye_size_cm": g_item.end_b_eye_size_cm,
-                                "splice_type_id": g_item.splice_type_id,
-                                "splice_material_id": g_item.splice_material_id,
-                                "eye_size_cm": g_item.eye_size_cm,
-                            }
+                            CartItemInsertDTO.from_orm_item(cart_id=user_cart.id, item=g_item)
                         )
                         await self.session_db.flush()
                         if extra_ids:
@@ -578,7 +534,7 @@ class CartService:
                 if dto.is_urgent is True:
                     requested_urgent = True
 
-                fields, extra_ids, config_hash = _build_item_fields(
+                config_hash, extra_ids = _compute_hash_and_extras(
                     dto,
                     resolved_length_m=resolved_preview.length_m,
                 )
@@ -602,12 +558,12 @@ class CartService:
                     )
                 else:
                     created = self.cart_item_repo.create_item(
-                        {
-                            "cart_id": user_cart.id,
-                            "quantity": dto.quantity,
-                            "config_hash": config_hash,
-                            **fields,
-                        }
+                        CartItemInsertDTO.from_create_dto(
+                            cart_id=user_cart.id,
+                            data=dto,
+                            config_hash=config_hash,
+                            resolved_length_m=resolved_preview.length_m,
+                        )
                     )
                     await self.session_db.flush()
                     if extra_ids:
@@ -634,7 +590,7 @@ class CartService:
                 else:
                     next_urgent = True
 
-            await self.cart_repo.update_cart(user_cart.id, {"is_urgent": next_urgent})
+            await self.cart_repo.update_cart(user_cart.id, CartPatchDTO(is_urgent=next_urgent))
             await self.session_db.commit()
         except Exception as e:
             await self.session_db.rollback()

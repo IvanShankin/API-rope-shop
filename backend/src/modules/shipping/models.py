@@ -76,6 +76,12 @@ class ShippingZone(Base):
         order_by="ShippingRate.max_weight_g",
     )
 
+    @property
+    def country_codes(self) -> List[str]:
+        if "countries" not in self.__dict__ or not self.countries:
+            return []
+        return sorted(c.country_code for c in self.countries)
+
     __table_args__ = (
         CheckConstraint(
             "free_shipping_threshold_eur IS NULL OR free_shipping_threshold_eur >= 0",

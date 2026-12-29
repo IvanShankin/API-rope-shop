@@ -1,9 +1,10 @@
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from src.modules.cart.models import CartItemType
+from src.modules.cart.models import CartItem, CartItemType
 from src.modules.shipping.models_dto import ShippingCalculateResponseDTO
 
 
@@ -93,6 +94,66 @@ class CartMergeRequestDTO(BaseModel):
     items: List[CartItemCreateDTO] = Field(default_factory=list, max_length=50)
 
     model_config = ConfigDict(extra="forbid")
+
+
+# ==================== Внутренние Insert / Patch DTO ====================
+
+
+class CartInsertDTO(BaseModel):
+    user_id: Optional[int] = None
+    guest_token_hash: Optional[str] = None
+    is_urgent: bool = False
+    expires_at: Optional[datetime] = None
+
+
+class CartPatchDTO(BaseModel):
+    is_urgent: Optional[bool] = None
+    expires_at: Optional[datetime] = None
+
+
+class CartItemInsertDTO(BaseModel):
+    cart_id: int
+    item_type: CartItemType
+    quantity: int
+    config_hash: str
+    product_id: Optional[int] = None
+    variant_id: Optional[int] = None
+    color_id: Optional[int] = None
+    length_m: Optional[Decimal] = None
+    diameter_mm: Optional[Decimal] = None
+    end_a_type_id: Optional[int] = None
+    end_a_eye_size_cm: Optional[Decimal] = None
+    end_b_type_id: Optional[int] = None
+    end_b_eye_size_cm: Optional[Decimal] = None
+    splice_type_id: Optional[int] = None
+    splice_material_id: Optional[int] = None
+    eye_size_cm: Optional[Decimal] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+    @classmethod
+    def from_create_dto(
+        cls,
+        *,
+        cart_id: int,
+        data: CartItemCreateDTO,
+        config_hash: str,
+        resolved_length_m: Optional[Decimal] = None,
+    ) -> "CartItemInsertDTO":
+        payload = data.model_dump(exclude={"extra_ids", "is_urgent"})
+        if isinstance(data, CatalogCartItemCreateDTO):
+            payload["length_m"] = resolved_length_m
+        elif isinstance(data, RopeConfigCartItemCreateDTO) and data.length_m is not None:
+            payload["length_m"] = Decimal(str(data.length_m))
+        for dec_field in ("diameter_mm", "end_a_eye_size_cm", "end_b_eye_size_cm", "eye_size_cm"):
+            if payload.get(dec_field) is not None:
+                payload[dec_field] = Decimal(str(payload[dec_field]))
+        return cls(cart_id=cart_id, config_hash=config_hash, **payload)
+
+    @classmethod
+    def from_orm_item(cls, *, cart_id: int, item: CartItem) -> "CartItemInsertDTO":
+        base = cls.model_validate(item)
+        return base.model_copy(update={"cart_id": cart_id})
 
 
 # ==================== Выходные DTO ====================

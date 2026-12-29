@@ -50,6 +50,9 @@ from src.modules.db_models import (
     Cart,
     CartItem,
     CartItemExtra,
+    Order,
+    OrderItem,
+    OrderItemExtra,
 )
 from src.tools.creating_db import create_database
 
@@ -71,6 +74,10 @@ async def clearing_db(session_db: AsyncSession, app_fastapi):
     if hasattr(app_fastapi.state, "redis") and hasattr(app_fastapi.state.redis, "clear"):
         await app_fastapi.state.redis.clear()
     # Удаляем обязательно в таком порядке
+    await session_db.execute(delete(OrderItemExtra))
+    await session_db.execute(delete(OrderItem))
+    await session_db.execute(delete(Order))
+    await session_db.execute(text("ALTER SEQUENCE IF EXISTS order_number_seq RESTART WITH 1;"))
     await session_db.execute(delete(CartItemExtra))
     await session_db.execute(delete(CartItem))
     await session_db.execute(delete(Cart))

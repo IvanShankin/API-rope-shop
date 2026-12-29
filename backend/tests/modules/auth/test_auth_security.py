@@ -1,6 +1,7 @@
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from pydantic import ValidationError
 
 from src.core.config import create_config
 from src.core.redis import InMemoryAsyncRedis
@@ -9,6 +10,7 @@ from src.modules.auth.google_oauth_service import (
     OAUTH_BINDING_COOKIE_NAME,
     GoogleOAuthService,
 )
+from src.modules.users.models_dto import RegisterUserRequestDTO
 
 
 class TestSafeNextPath:
@@ -117,3 +119,61 @@ class TestGoogleOAuthBinding:
         result = await service.consume_exchange_payload(code2, binding_token=binding)
         assert result == {"access_token": "a2", "refresh_token": "r2", "next_url": "/account/"}
         assert "binding_hash" not in result
+
+
+class TestUsernameValidation:
+    @pytest.mark.parametrize(
+        "bad_username",
+        [
+            "victim@rope-pro-line.com",
+            "user@name",
+            "has space",
+            "has\ttab",
+            "has\nnewline",
+            "x" * 65,
+        ],
+    )
+    def test_rejects_invalid_or_email_like_username(self, bad_username):
+        with pytest.raises(ValidationError):
+            RegisterUserRequestDTO(
+                email="attacker@example.com",
+                username=bad_username,
+                password="StrongPassword123",
+            )
+
+    def test_normalizes_whitespace_username_to_none(self):
+        dto = RegisterUserRequestDTO(
+            email="user@example.com",
+            username="   ",
+            password="StrongPassword123",
+        )
+        assert dto.username is None
+
+    def test_allows_regular_username(self):
+        dto = RegisterUserRequestDTO(
+            email="user@example.com",
+            username="  sailor_01  ",
+            password="StrongPassword123",
+        )
+        assert dto.username == "sailor_01"
+
+    @pytest.mark.asyncio
+    async def test_login_lookup_handles_legacy_collision_without_500(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, MagicMock
+
+        from src.modules.users.repository import UsersRepository
+
+        user_email = SimpleNamespace(id=1, email="victim@example.com", username=None)
+        user_spoof = SimpleNamespace(id=2, email="attacker@example.com", username="victim@example.com")
+
+        mock_scalars = MagicMock()
+        mock_scalars.all.return_value = [user_spoof, user_email]
+        mock_result = MagicMock()
+        mock_result.scalars.return_value = mock_scalars
+        mock_session = AsyncMock()
+        mock_session.execute.return_value = mock_result
+
+        repo = UsersRepository(session=mock_session)
+        found = await repo.get_user_by_username_or_email("victim@example.com")
+        assert found is user_email

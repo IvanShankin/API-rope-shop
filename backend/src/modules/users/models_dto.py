@@ -69,7 +69,7 @@ class UserResponse(ORMDTO):
 
 class RegisterUserRequestDTO(BaseModel):
     email: EmailStr
-    username: str | None = None
+    username: str | None = Field(default=None, max_length=64)
     password: str = Field(min_length=8)
     account_type: AccountType = AccountType.B2C
     full_name: str | None = Field(default=None, max_length=500)
@@ -91,6 +91,22 @@ class RegisterUserRequestDTO(BaseModel):
         if isinstance(value, str):
             return value.strip().lower()
         return value
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def validate_username(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            return value
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if "@" in cleaned:
+            raise ValueError("Username cannot contain '@'")
+        if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in cleaned):
+            raise ValueError("Username cannot contain whitespace or control characters")
+        return cleaned
 
     @field_validator("account_type")
     @classmethod

@@ -25,15 +25,44 @@ class UsersRepository(BaseRepository):
 
     async def get_user_by_username_or_email(self, username_or_email: str) -> User | None:
         normalized = username_or_email.strip()
+        normalized_lower = normalized.lower()
         result_db = await self.session.execute(
             select(User).where(
                 or_(
                     User.username == normalized,
-                    func.lower(User.email) == normalized.lower(),
+                    func.lower(User.email) == normalized_lower,
                 )
             )
         )
-        return result_db.scalar_one_or_none()
+        matches = list(result_db.scalars().all())
+        if not matches:
+            return None
+        if len(matches) == 1:
+            return matches[0]
+        # Защита от 500 MultipleResultsFound при коллизии в уже существующей БД
+        email_matches = [u for u in matches if (u.email or "").lower() == normalized_lower]
+        if len(email_matches) == 1:
+            return email_matches[0]
+        return None
+
+    async def has_identity_conflict(self, email: str, username: str | None = None) -> bool:
+        normalized_email = email.strip().lower()
+        conditions = [
+            func.lower(User.email) == normalized_email,
+            func.lower(User.username) == normalized_email,
+        ]
+        if username:
+            normalized_username = username.strip().lower()
+            conditions.extend(
+                [
+                    func.lower(User.username) == normalized_username,
+                    func.lower(User.email) == normalized_username,
+                ]
+            )
+        result_db = await self.session.execute(
+            select(User.id).where(or_(*conditions)).limit(1)
+        )
+        return result_db.scalar_one_or_none() is not None
 
     async def get_user_by_email(self, email: str) -> User | None:
         normalized = email.strip().lower()

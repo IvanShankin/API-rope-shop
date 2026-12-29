@@ -76,12 +76,9 @@ class UsersService:
         :raises UserAlreadyExists:
         """
         normalized_email = str(new_user.email).strip().lower()
-        username = new_user.username.strip() if new_user.username else None
+        username = (new_user.username.strip() or None) if new_user.username else None
 
-        if (
-            await self.users_repo.get_user_by_email(normalized_email)
-            or (username and await self.users_repo.get_user_by_username(username))
-        ):
+        if await self.users_repo.has_identity_conflict(normalized_email, username):
             raise UserAlreadyExists()
 
         hashed_password = self._get_hash_password(new_user.password)

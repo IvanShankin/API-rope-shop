@@ -20,6 +20,15 @@ from tests.fixturs.fixtures import (
 )
 
 from tests.modules.users.fixtures import create_user_fixture
+from tests.modules.auth.fixtures import create_password_reset_token_fixture
+from tests.modules.cart.fixtures import create_cart_fixture
+from tests.modules.settings.fixtures import create_settings_fixture
+from tests.modules.shipping.fixtures import (
+    create_shipping_rate_fixture,
+    create_shipping_zone_country_fixture,
+    create_shipping_zone_fixture,
+    seed_default_shipping_fixture,
+)
 from tests.modules.refresh_tokens.fixtures import create_refresh_token_fixture
 from tests.modules.splice_materials.fixtures import create_splice_material_fixture
 from tests.modules.splice_types.fixtures import (
@@ -99,6 +108,13 @@ __all__ = [
     "create_image_bytes_fixture",
     "user_service_fixture",
     "create_user_fixture",
+    "create_password_reset_token_fixture",
+    "create_cart_fixture",
+    "create_settings_fixture",
+    "create_shipping_zone_fixture",
+    "create_shipping_zone_country_fixture",
+    "create_shipping_rate_fixture",
+    "seed_default_shipping_fixture",
     "create_refresh_token_fixture",
     "compression_images_fixture",
     "handler_images_fixture",

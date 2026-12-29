@@ -1,13 +1,11 @@
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tests.helpers.functions import random_string
+from tests.modules.material_groups.fixtures.factory import create_material_group_factory
 from tests.modules.rope_products.fixtures.models_dto import (
     CreateRopeProductFixtureDTO,
     CreateRopeVariantFixtureDTO,
 )
-from src.modules.products.models import Product
-from src.modules.material_groups.models import MaterialGroup
 from src.modules.rope_products.models import RopeConfiguratorSetting, ProductVariant
 from tests.modules.splice_materials.fixtures.factory import create_splice_material_factory
 
@@ -30,13 +28,7 @@ async def create_rope_product_factory(
         product_id = new_product.product_id
 
     if new_product.material_group_id is None:
-        mg = MaterialGroup(
-            code=random_string(),
-            index=1,
-            is_active=True,
-        )
-        session_db.add(mg)
-        await session_db.flush()
+        mg = await create_material_group_factory(session_db=session_db)
         material_group_id = mg.id
     else:
         material_group_id = new_product.material_group_id

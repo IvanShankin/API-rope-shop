@@ -1,7 +1,7 @@
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from starlette import status
@@ -23,7 +23,10 @@ from src.modules.auth.exception import (
     InvalidGoogleToken,
     UserInactive,
 )
-from src.modules.auth.google_oauth_service import GoogleOAuthService
+from src.modules.auth.google_oauth_service import (
+    OAUTH_BINDING_COOKIE_NAME,
+    GoogleOAuthService,
+)
 from src.modules.auth.models_dto import (
     AuthResponse,
     ForgotPasswordRequest,
@@ -55,6 +58,37 @@ def _safe_redirect(url: str) -> RedirectResponse:
             "Cache-Control": "no-store",
             "Referrer-Policy": "no-referrer",
         },
+    )
+
+
+def _is_secure_cookie(config: Config) -> bool:
+    return config.env.mode.upper() in ("PROD", "PRODUCTION")
+
+
+def _set_oauth_binding_cookie(
+    response: Response,
+    raw_token: str,
+    max_age: int,
+    config: Config,
+) -> None:
+    response.set_cookie(
+        key=OAUTH_BINDING_COOKIE_NAME,
+        value=raw_token,
+        max_age=max_age,
+        httponly=True,
+        samesite="lax",
+        secure=_is_secure_cookie(config),
+        path="/",
+    )
+
+
+def _clear_oauth_binding_cookie(response: Response, config: Config) -> None:
+    response.delete_cookie(
+        key=OAUTH_BINDING_COOKIE_NAME,
+        httponly=True,
+        samesite="lax",
+        secure=_is_secure_cookie(config),
+        path="/",
     )
 
 
@@ -117,17 +151,27 @@ async def google_login(
     next_url: Optional[str] = Query(default="/account/", alias="next"),
     lang: Optional[str] = Query(default=None, max_length=10),
     google_oauth_service: GoogleOAuthService = Depends(get_google_oauth_service),
+    config: Config = Depends(get_config),
 ):
     """Инициирует OAuth 2.0 Authorization Code + PKCE поток через Google."""
     redirect_uri = google_oauth_service.resolve_redirect_uri(request)
     safe_account_type = account_type if account_type in (AccountType.B2C, AccountType.B2B) else AccountType.B2C
+    binding_token = GoogleOAuthService.generate_binding_token()
     auth_url = await google_oauth_service.create_authorization_url(
         redirect_uri=redirect_uri,
+        binding_token_hash=GoogleOAuthService.hash_binding_token(binding_token),
         account_type=safe_account_type,
         next_path=next_url,
         lang=lang,
     )
-    return _safe_redirect(auth_url)
+    response = _safe_redirect(auth_url)
+    _set_oauth_binding_cookie(
+        response=response,
+        raw_token=binding_token,
+        max_age=config.google_oauth.state_ttl_seconds,
+        config=config,
+    )
+    return response
 
 
 @router.get("/google/callback", status_code=status.HTTP_302_FOUND)
@@ -154,15 +198,21 @@ async def google_callback(
 
     if error:
         safe_error = "access_denied" if error == "access_denied" else "oauth_error"
-        return _safe_redirect(
+        response = _safe_redirect(
             google_oauth_service.build_frontend_redirect_url(
                 fallback_origin, {"google_error": safe_error}
             )
         )
+        _clear_oauth_binding_cookie(response=response, config=config)
+        return response
 
     frontend_origin = fallback_origin
     try:
-        state_payload = await google_oauth_service.consume_state(state)
+        binding_token = request.cookies.get(OAUTH_BINDING_COOKIE_NAME)
+        state_payload = await google_oauth_service.consume_state(
+            state,
+            binding_token=binding_token,
+        )
         redirect_uri = str(state_payload["redirect_uri"])
         frontend_origin = google_oauth_service.extract_frontend_origin(redirect_uri)
 
@@ -189,12 +239,23 @@ async def google_callback(
             **auth_response.model_dump(mode="json"),
             "next_url": next_url,
         }
-        exchange_code = await google_oauth_service.store_exchange_payload(exchange_payload)
-        return _safe_redirect(
+        exchange_binding_token = GoogleOAuthService.generate_binding_token()
+        exchange_code = await google_oauth_service.store_exchange_payload(
+            exchange_payload,
+            binding_token_hash=GoogleOAuthService.hash_binding_token(exchange_binding_token),
+        )
+        response = _safe_redirect(
             google_oauth_service.build_frontend_redirect_url(
                 frontend_origin, {"google_code": exchange_code}
             )
         )
+        _set_oauth_binding_cookie(
+            response=response,
+            raw_token=exchange_binding_token,
+            max_age=config.google_oauth.exchange_code_ttl_seconds,
+            config=config,
+        )
+        return response
     except GoogleOAuthStateInvalid:
         error_code = "invalid_state"
     except GoogleEmailNotVerified:
@@ -209,22 +270,31 @@ async def google_callback(
         logger.error("Unexpected error in Google OAuth callback: %s", e, exc_info=True)
         error_code = "google_auth_failed"
 
-    return _safe_redirect(
+    response = _safe_redirect(
         google_oauth_service.build_frontend_redirect_url(
             frontend_origin, {"google_error": error_code}
         )
     )
+    _clear_oauth_binding_cookie(response=response, config=config)
+    return response
 
 
 @router.post("/google/exchange", response_model=GoogleExchangeResponse, status_code=status.HTTP_200_OK)
 @limiter.limit("20/minute")
 async def google_exchange(
     request: Request,
+    response: Response,
     data: GoogleExchangeRequest,
     google_oauth_service: GoogleOAuthService = Depends(get_google_oauth_service),
+    config: Config = Depends(get_config),
 ):
     """Обменивает одноразовый google_code на access/refresh токены и профиль пользователя."""
-    payload = await google_oauth_service.consume_exchange_payload(data.code)
+    binding_token = request.cookies.get(OAUTH_BINDING_COOKIE_NAME)
+    payload = await google_oauth_service.consume_exchange_payload(
+        data.code,
+        binding_token=binding_token,
+    )
+    _clear_oauth_binding_cookie(response=response, config=config)
     return GoogleExchangeResponse.model_validate(payload)
 
 

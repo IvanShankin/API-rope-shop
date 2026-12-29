@@ -33,6 +33,7 @@ GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs"
 GOOGLE_VALID_ISSUERS = ("https://accounts.google.com", "accounts.google.com")
+OAUTH_BINDING_COOKIE_NAME = "rpl_google_oauth_binding"
 
 _MAX_AGE_RE = re.compile(r"max-age=(\d+)")
 
@@ -168,14 +169,25 @@ class GoogleOAuthService:
         query = urlencode(params)
         return f"{frontend_origin.rstrip('/')}{callback_path}?{query}"
 
+    @staticmethod
+    def generate_binding_token() -> str:
+        return secrets.token_urlsafe(32)
+
+    @staticmethod
+    def hash_binding_token(raw_token: str) -> str:
+        return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
     async def create_authorization_url(
         self,
         redirect_uri: str,
+        binding_token_hash: str,
         account_type: AccountType = AccountType.B2C,
         next_path: str | None = None,
         lang: str | None = None,
     ) -> str:
         self._ensure_configured()
+        if not binding_token_hash:
+            raise ValueError("binding_token_hash is required")
 
         safe_account_type = account_type if account_type in (AccountType.B2C, AccountType.B2B) else AccountType.B2C
         safe_next = self.build_safe_next_path(next_path)
@@ -191,6 +203,7 @@ class GoogleOAuthService:
             "account_type": safe_account_type.value,
             "next_url": safe_next,
             "lang": lang.strip().lower()[:10] if lang else None,
+            "binding_hash": binding_token_hash,
         }
         await self.redis.set(
             self._state_key(state),
@@ -211,7 +224,11 @@ class GoogleOAuthService:
         }
         return f"{GOOGLE_AUTH_URL}?{urlencode(params)}"
 
-    async def consume_state(self, state: str | None) -> dict[str, Any]:
+    async def consume_state(
+        self,
+        state: str | None,
+        binding_token: str | None = None,
+    ) -> dict[str, Any]:
         if not state or len(state) > 256:
             raise GoogleOAuthStateInvalid("Missing or invalid OAuth state")
         raw = await self.redis.getdel(self._state_key(state))
@@ -223,6 +240,14 @@ class GoogleOAuthService:
             raise GoogleOAuthStateInvalid("Corrupted OAuth state") from e
         if not isinstance(payload, dict) or not payload.get("code_verifier") or not payload.get("redirect_uri"):
             raise GoogleOAuthStateInvalid("Incomplete OAuth state")
+        expected_binding_hash = payload.get("binding_hash")
+        if (
+            not isinstance(expected_binding_hash, str)
+            or not expected_binding_hash
+            or not binding_token
+            or not hmac.compare_digest(self.hash_binding_token(binding_token), expected_binding_hash)
+        ):
+            raise GoogleOAuthStateInvalid("OAuth state browser binding mismatch")
         return payload
 
     async def _fetch_jwks(self, force_refresh: bool = False) -> list[dict[str, Any]]:
@@ -344,16 +369,30 @@ class GoogleOAuthService:
 
         return await self._verify_id_token(id_token=id_token, expected_nonce=expected_nonce)
 
-    async def store_exchange_payload(self, payload: dict[str, Any]) -> str:
+    async def store_exchange_payload(
+        self,
+        payload: dict[str, Any],
+        binding_token_hash: str,
+    ) -> str:
+        if not binding_token_hash:
+            raise ValueError("binding_token_hash is required")
         exchange_code = secrets.token_urlsafe(32)
+        stored_payload = {
+            **payload,
+            "binding_hash": binding_token_hash,
+        }
         await self.redis.set(
             self._exchange_key(exchange_code),
-            json.dumps(payload),
+            json.dumps(stored_payload),
             ex=self.config.google_oauth.exchange_code_ttl_seconds,
         )
         return exchange_code
 
-    async def consume_exchange_payload(self, exchange_code: str) -> dict[str, Any]:
+    async def consume_exchange_payload(
+        self,
+        exchange_code: str,
+        binding_token: str | None = None,
+    ) -> dict[str, Any]:
         if not exchange_code or len(exchange_code) > 256:
             raise InvalidGoogleToken("Invalid Google exchange code")
         raw = await self.redis.getdel(self._exchange_key(exchange_code))
@@ -365,4 +404,12 @@ class GoogleOAuthService:
             raise InvalidGoogleToken("Corrupted Google exchange payload") from e
         if not isinstance(payload, dict):
             raise InvalidGoogleToken("Corrupted Google exchange payload")
+        expected_binding_hash = payload.pop("binding_hash", None)
+        if (
+            not isinstance(expected_binding_hash, str)
+            or not expected_binding_hash
+            or not binding_token
+            or not hmac.compare_digest(self.hash_binding_token(binding_token), expected_binding_hash)
+        ):
+            raise InvalidGoogleToken("Google exchange code browser binding mismatch")
         return payload

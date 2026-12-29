@@ -624,6 +624,72 @@ class TestsGoogleOAuth:
         finally:
             app_fastapi.dependency_overrides.pop(get_google_oauth_service, None)
 
+    @pytest.mark.asyncio
+    async def test_google_login_csrf_blocked_without_matching_binding_cookie(
+        self,
+        app_fastapi,
+        client_for_tests,
+        config_fix,
+    ):
+        from src.modules.auth.google_oauth_service import OAUTH_BINDING_COOKIE_NAME
+
+        fake_google = FakeGoogleOAuthService(
+            config=config_fix,
+            redis=app_fastapi.state.redis,
+            user_info=GoogleUserInfo(
+                sub="google-sub-csrf-victim",
+                email="csrf.check@example.de",
+                email_verified=True,
+                full_name="CSRF Test",
+            ),
+        )
+        app_fastapi.dependency_overrides[get_google_oauth_service] = lambda: fake_google
+        try:
+            login_res = await client_for_tests.get(
+                "/auth/google/login",
+                headers={"Host": "localhost:8080"},
+                follow_redirects=False,
+            )
+            assert login_res.status_code == 302
+            assert OAUTH_BINDING_COOKIE_NAME in login_res.cookies
+            state = parse_qs(urlparse(login_res.headers["location"]).query)["state"][0]
+
+            # Victim opens attacker's callback URL without attacker's binding cookie
+            client_for_tests.cookies.clear()
+            cb_no_cookie = await client_for_tests.get(
+                "/auth/google/callback",
+                params={"code": "fake-code", "state": state},
+                headers={"Host": "localhost:8080"},
+                follow_redirects=False,
+            )
+            assert cb_no_cookie.status_code == 302
+            assert "google_error=invalid_state" in cb_no_cookie.headers["location"]
+
+            # Even if attacker completes callback and sends google_code to victim, exchange fails
+            login_res2 = await client_for_tests.get(
+                "/auth/google/login",
+                headers={"Host": "localhost:8080"},
+                follow_redirects=False,
+            )
+            state2 = parse_qs(urlparse(login_res2.headers["location"]).query)["state"][0]
+            cb_res2 = await client_for_tests.get(
+                "/auth/google/callback",
+                params={"code": "fake-code", "state": state2},
+                headers={"Host": "localhost:8080"},
+                follow_redirects=False,
+            )
+            exchange_code = parse_qs(urlparse(cb_res2.headers["location"]).query)["google_code"][0]
+            assert OAUTH_BINDING_COOKIE_NAME in cb_res2.cookies
+
+            client_for_tests.cookies.clear()
+            exchange_no_cookie = await client_for_tests.post(
+                "/auth/google/exchange",
+                json={"code": exchange_code},
+            )
+            assert exchange_no_cookie.status_code == 401
+        finally:
+            app_fastapi.dependency_overrides.pop(get_google_oauth_service, None)
+
 
 class TestsPasswordReset:
 

@@ -13,6 +13,10 @@ from src.modules.reviews.models_dto import (
 )
 
 
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 class ReviewRepository(BaseIndexedRepository):
     """Репозиторий для отзывов (Review)."""
 
@@ -59,11 +63,11 @@ class ReviewRepository(BaseIndexedRepository):
             stmt = stmt.where(Review.rating == rating)
 
         if search:
-            search_pattern = f"%{search}%"
+            search_pattern = f"%{_escape_like(search)}%"
             stmt = stmt.where(
                 or_(
-                    Review.author_name.ilike(search_pattern),
-                    Review.translations.any(ReviewTranslation.text.ilike(search_pattern)),
+                    Review.author_name.ilike(search_pattern, escape="\\"),
+                    Review.translations.any(ReviewTranslation.text.ilike(search_pattern, escape="\\")),
                 )
             )
 
@@ -95,11 +99,11 @@ class ReviewRepository(BaseIndexedRepository):
             stmt = stmt.where(Review.rating == rating)
 
         if search:
-            search_pattern = f"%{search}%"
+            search_pattern = f"%{_escape_like(search)}%"
             stmt = stmt.where(
                 or_(
-                    Review.author_name.ilike(search_pattern),
-                    Review.translations.any(ReviewTranslation.text.ilike(search_pattern)),
+                    Review.author_name.ilike(search_pattern, escape="\\"),
+                    Review.translations.any(ReviewTranslation.text.ilike(search_pattern, escape="\\")),
                 )
             )
 

@@ -16,6 +16,12 @@ from src.modules.contact_requests.repository import ContactRequestRepository
 from src.modules.notifications.service import NotificationService
 
 logger = logging.getLogger(__name__)
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
+def _track_background_task(task: asyncio.Task) -> None:
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
 
 
 DEFAULT_CONTACT_REQUEST = {
@@ -55,14 +61,15 @@ class ContactRequestService:
         # Асинхронная отправка уведомлений в ТГ и на почту без блокировки ответа клиенту
         try:
             settings = await self.notification_service.get_settings()
-            asyncio.create_task(
+            task = asyncio.create_task(
                 self.notification_service.notify_new_contact_request(
                     contact=response_dto,
                     settings=settings,
                 )
             )
+            _track_background_task(task)
         except Exception as e:
-            logger.error("Failed to schedule contact request notifications: %s", e, exc_info=True)
+            logger.error("Failed to schedule contact request notifications: %s", type(e).__name__)
 
         return response_dto
 

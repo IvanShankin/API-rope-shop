@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 
 from src.core.rate_limit import limiter
 from src.modules.check_permission.depends import get_current_admin
@@ -38,8 +38,8 @@ async def create_contact_request(
     description="List incoming contact form inquiries (admin only).",
 )
 async def list_contact_requests(
-    limit: int = 100,
-    offset: int = 0,
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     service: ContactRequestService = Depends(get_contact_request_service),
     admin: UserDTO = Depends(get_current_admin),
 ) -> list[ContactRequestResponseDTO]:

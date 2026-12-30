@@ -55,10 +55,10 @@ async def get_all_reviews(
     ),
     rating: Optional[int] = Query(None, ge=1, le=5, description="Filter by rating (1-5)"),
     search: Optional[str] = Query(
-        None, description="Search by author name or review text"
+        None, max_length=200, description="Search by author name or review text"
     ),
     skip: int = Query(0, ge=0, description="Pagination offset"),
-    limit: Optional[int] = Query(None, ge=1, le=100, description="Pagination limit"),
+    limit: int = Query(50, ge=1, le=100, description="Pagination limit"),
     service: ReviewService = Depends(get_review_service),
     admin: Optional[UserDTO] = Depends(get_optional_admin),
 ) -> ReviewListResponseDTO:

@@ -20,12 +20,11 @@ async def acquire_advisory_lock(session: AsyncSession, lock_id: int) -> None:
     Если СУБД не является PostgreSQL (например, при тестировании на SQLite), операция
     безопасно пропускается.
     """
-    try:
-        bind = session.get_bind()
-        if bind and getattr(bind, "dialect", None) and bind.dialect.name == "postgresql":
-            await session.execute(
-                text("SELECT pg_advisory_xact_lock(:lock_id)"),
-                {"lock_id": lock_id},
-            )
-    except Exception as e:
-        logger.debug("Advisory lock skipped or unsupported: %s", e)
+    bind = session.get_bind()
+    if bind and getattr(bind, "dialect", None) and bind.dialect.name == "postgresql":
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(:lock_id)"),
+            {"lock_id": lock_id},
+        )
+    else:
+        logger.debug("Advisory lock skipped for non-PostgreSQL dialect.")

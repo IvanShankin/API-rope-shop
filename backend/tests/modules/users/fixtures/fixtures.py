@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, UTC, timedelta
 from typing import Tuple
 
@@ -7,16 +8,33 @@ from jose import jwt
 from tests.helpers import test_crypto_context
 from tests.modules.users.fixtures.models_dto import CreateUserFixtureDTO
 from src.core.config import Config
+from src.modules.auth.token_service import (
+    JWT_AUDIENCE,
+    JWT_ISSUER,
+    JWT_TYPE_ACCESS,
+)
 from src.modules.users.models_dto import UserDTO
 from tests.modules.users.fixtures.factory import create_user_factory
 
 
-def create_accesses_token(user_id: int, conf: Config) -> str:
-    to_encode = {"sub": str(user_id)}.copy()
-
-    # Установка времени истечения токена
-    expire = datetime.now(UTC) + timedelta(minutes=conf.tokens.access_token_expire_minutes)
-    to_encode.update({"exp": expire})
+def create_accesses_token(
+    user_id: int,
+    conf: Config,
+    *,
+    token_version: int = 1,
+) -> str:
+    now = datetime.now(UTC)
+    expire = now + timedelta(minutes=conf.tokens.access_token_expire_minutes)
+    to_encode = {
+        "sub": str(user_id),
+        "typ": JWT_TYPE_ACCESS,
+        "iss": JWT_ISSUER,
+        "aud": JWT_AUDIENCE,
+        "iat": now,
+        "jti": uuid.uuid4().hex,
+        "tv": int(token_version),
+        "exp": expire,
+    }
 
     return jwt.encode(
         to_encode,
@@ -44,7 +62,11 @@ async def create_user_fixture(
                 new_user=new_user,
             )
 
-            access_token = create_accesses_token(user.id, config_fix)
+            access_token = create_accesses_token(
+                user.id,
+                config_fix,
+                token_version=user.token_version,
+            )
 
             return user, access_token
 

@@ -14,10 +14,11 @@ async def test_get_me(client_for_tests, create_user_fixture):
     )
 
     assert response.status_code == 200
+    assert "token_version" not in response.json()
     assert comparison_models(
         user,
         response.json(),
-        keys_not_checked=["hashed_password", "is_active", "updated_at", "google_sub"]
+        keys_not_checked=["hashed_password", "is_active", "updated_at", "google_sub", "token_version"]
     )
 
 

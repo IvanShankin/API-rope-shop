@@ -398,83 +398,89 @@ class OrderService:
 
         # Row lock prevents TOCTOU race with concurrent payment webhooks / admin edits.
         order = await self.order_repo.get_by_id_for_update(order_id)
-        if order is None:
-            raise OrderNotFound(f"Order #{order_id} not found")
+        try:
+            if order is None:
+                raise OrderNotFound(f"Order #{order_id} not found")
 
-        financial_touched = bool(data.model_fields_set & _FINANCIAL_FIELDS)
-        if order.payment_status == OrderPaymentStatus.PAID and financial_touched:
-            raise OrderPaidModificationForbidden(
-                "Financial amounts of a paid order cannot be modified."
-            )
+            financial_touched = bool(data.model_fields_set & _FINANCIAL_FIELDS)
+            if order.payment_status == OrderPaymentStatus.PAID and financial_touched:
+                raise OrderPaidModificationForbidden(
+                    "Financial amounts of a paid order cannot be modified."
+                )
 
-        update_fields: dict = {}
-        status_changed = False
+            update_fields: dict = {}
+            status_changed = False
 
-        if "status" in data.model_fields_set and data.status is not None:
-            if data.status != order.status:
-                allowed = _ALLOWED_STATUS_TRANSITIONS.get(order.status, frozenset())
-                if data.status not in allowed:
-                    raise OrderValidationError(
-                        f"Order status transition '{order.status.value}' -> '{data.status.value}' is not allowed."
-                    )
-                if (
-                    data.status in _STATUSES_REQUIRING_PAID
-                    and order.payment_status != OrderPaymentStatus.PAID
-                ):
-                    raise OrderPaymentConflict(
-                        "Unpaid order cannot be moved to fulfillment or shipped status."
-                    )
-                status_changed = True
-            update_fields["status"] = data.status
-            if data.status == OrderStatus.SHIPPED and order.shipped_at is None:
-                update_fields["shipped_at"] = datetime.now(UTC)
+            if "status" in data.model_fields_set and data.status is not None:
+                if data.status != order.status:
+                    allowed = _ALLOWED_STATUS_TRANSITIONS.get(order.status, frozenset())
+                    if data.status not in allowed:
+                        raise OrderValidationError(
+                            f"Order status transition '{order.status.value}' -> '{data.status.value}' is not allowed."
+                        )
+                    if (
+                        data.status in _STATUSES_REQUIRING_PAID
+                        and order.payment_status != OrderPaymentStatus.PAID
+                    ):
+                        raise OrderPaymentConflict(
+                            "Unpaid order cannot be moved to fulfillment or shipped status."
+                        )
+                    status_changed = True
+                update_fields["status"] = data.status
+                if data.status == OrderStatus.SHIPPED and order.shipped_at is None:
+                    update_fields["shipped_at"] = datetime.now(UTC)
 
-        if "tracking_number" in data.model_fields_set:
-            update_fields["tracking_number"] = data.tracking_number or None
+            if "tracking_number" in data.model_fields_set:
+                update_fields["tracking_number"] = data.tracking_number or None
 
-        if financial_touched:
-            new_shipping = (
-                _q2(data.shipping_eur)
-                if "shipping_eur" in data.model_fields_set and data.shipping_eur is not None
-                else _q2(Decimal(str(order.shipping_eur)))
-            )
-            new_urgent = (
-                _q2(data.urgent_surcharge_eur)
-                if "urgent_surcharge_eur" in data.model_fields_set and data.urgent_surcharge_eur is not None
-                else _q2(Decimal(str(order.urgent_surcharge_eur)))
-            )
-            expected_total = _q2(Decimal(str(order.subtotal_eur)) + new_urgent + new_shipping)
-            _validate_amount_bounds(new_shipping, "shipping_eur")
-            _validate_amount_bounds(new_urgent, "urgent_surcharge_eur")
-            _validate_amount_bounds(expected_total, "total_eur")
-            if "total_eur" in data.model_fields_set and data.total_eur is not None:
-                if _q2(data.total_eur) != expected_total:
-                    raise OrderValidationError(
-                        f"total_eur ({_q2(data.total_eur)}) must equal subtotal + urgent surcharge + shipping ({expected_total})."
-                    )
-            update_fields.update(
-                shipping_eur=new_shipping,
-                urgent_surcharge_eur=new_urgent,
-                total_eur=expected_total,
-                vat_amount_eur=_extract_vat_amount(expected_total, Decimal(str(order.vat_rate))),
-            )
+            if financial_touched:
+                new_shipping = (
+                    _q2(data.shipping_eur)
+                    if "shipping_eur" in data.model_fields_set and data.shipping_eur is not None
+                    else _q2(Decimal(str(order.shipping_eur)))
+                )
+                new_urgent = (
+                    _q2(data.urgent_surcharge_eur)
+                    if "urgent_surcharge_eur" in data.model_fields_set and data.urgent_surcharge_eur is not None
+                    else _q2(Decimal(str(order.urgent_surcharge_eur)))
+                )
+                expected_total = _q2(Decimal(str(order.subtotal_eur)) + new_urgent + new_shipping)
+                _validate_amount_bounds(new_shipping, "shipping_eur")
+                _validate_amount_bounds(new_urgent, "urgent_surcharge_eur")
+                _validate_amount_bounds(expected_total, "total_eur")
+                if "total_eur" in data.model_fields_set and data.total_eur is not None:
+                    if _q2(data.total_eur) != expected_total:
+                        raise OrderValidationError(
+                            f"total_eur ({_q2(data.total_eur)}) must equal subtotal + urgent surcharge + shipping ({expected_total})."
+                        )
+                update_fields.update(
+                    shipping_eur=new_shipping,
+                    urgent_surcharge_eur=new_urgent,
+                    total_eur=expected_total,
+                    vat_amount_eur=_extract_vat_amount(expected_total, Decimal(str(order.vat_rate))),
+                )
+        except Exception:
+            await self.session_db.rollback()
+            raise
 
-        if update_fields:
+        if not update_fields:
+            await self.session_db.rollback()
+        else:
             try:
                 patch_dto = OrderUpdateDTO(**update_fields)
                 if financial_touched:
-                    affected = await self.order_repo.update_order_if_unpaid(order.id, patch_dto)
+                    affected = await self.order_repo.update_order_if_unpaid(order_id, patch_dto)
                     if affected == 0:
                         await self.session_db.rollback()
                         raise OrderPaidModificationForbidden(
                             "Financial amounts of a paid order cannot be modified."
                         )
                 else:
-                    await self.order_repo.update_order(order.id, patch_dto)
+                    await self.order_repo.update_order(order_id, patch_dto)
                 await self.session_db.commit()
                 logger.info(
                     "Admin order update: order_id=%s admin_id=%s fields=%s status_changed=%s",
-                    order.id,
+                    order_id,
                     admin_id,
                     sorted(update_fields.keys()),
                     status_changed,
@@ -483,12 +489,12 @@ class OrderService:
                 raise
             except Exception as exc:
                 await self.session_db.rollback()
-                logger.error("Failed to update order_id=%s: %s", order.id, type(exc).__name__)
+                logger.error("Failed to update order_id=%s: %s", order_id, type(exc).__name__)
                 raise ServiceException("Failed to update order.") from None
 
-        refreshed = await self.order_repo.get_by_id_with_items(order.id)
+        refreshed = await self.order_repo.get_by_id_with_items(order_id)
         if refreshed is None:
-            raise OrderNotFound(f"Order #{order.id} not found")
+            raise OrderNotFound(f"Order #{order_id} not found")
         return self._to_response_dto(refreshed, is_admin=True), status_changed
 
     async def update_order_status_admin(
@@ -512,8 +518,10 @@ class OrderService:
     ) -> OrderResponseDTO:
         order = await self.order_repo.get_by_id_for_update(order_id)
         if order is None:
+            await self.session_db.rollback()
             raise OrderNotFound(f"Order #{order_id} not found")
         if order.payment_status == OrderPaymentStatus.PAID:
+            await self.session_db.rollback()
             raise OrderPaymentConflict("Order is already paid.")
 
         try:
@@ -554,14 +562,19 @@ class OrderService:
         """
         order = await self.order_repo.get_by_id_for_update(order_id)
         if order is None:
+            await self.session_db.rollback()
             raise OrderNotFound(f"Order #{order_id} not found")
 
         if order.payment_status == OrderPaymentStatus.PAID:
             if order.payment_transaction_id == transaction_id:
                 loaded = await self.order_repo.get_by_id_with_items(order.id)
-                return self._to_response_dto(loaded or order, is_admin=True), False
+                dto = self._to_response_dto(loaded or order, is_admin=True)
+                await self.session_db.rollback()
+                return dto, False
+            order_number = order.order_number
+            await self.session_db.rollback()
             raise OrderPaymentConflict(
-                f"Order #{order.order_number} is already paid with a different transaction."
+                f"Order #{order_number} is already paid with a different transaction."
             )
 
         patch = OrderUpdateDTO(
@@ -575,12 +588,13 @@ class OrderService:
             affected = await self.order_repo.update_order_if_unpaid(order.id, patch)
             if affected == 0:
                 await self.session_db.rollback()
-                current = await self.order_repo.get_by_id_with_items(order.id)
+                current = await self.order_repo.get_by_id_with_items(order_id)
                 if current is not None and current.payment_status == OrderPaymentStatus.PAID:
                     if current.payment_transaction_id == transaction_id:
                         return self._to_response_dto(current, is_admin=True), False
+                order_number = current.order_number if current is not None else str(order_id)
                 raise OrderPaymentConflict(
-                    f"Order #{order.order_number} is already paid with a different transaction."
+                    f"Order #{order_number} is already paid with a different transaction."
                 )
             await self.session_db.commit()
         except OrderPaymentConflict:

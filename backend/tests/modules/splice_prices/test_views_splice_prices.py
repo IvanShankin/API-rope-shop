@@ -415,8 +415,8 @@ class TestsForErrors:
             CreateSplicePriceRuleFixtureDTO(splice_material_id=sm.id, splice_type_id=st.id, price=10.0)
         )
 
-        # Пакет содержит валидное обновление первого правила и некорректный диапазон диаметров (from > to)
-        batch_payload = {
+        # 1. Некорректный диапазон диаметров (from > to) отклоняется Pydantic-валидацией -> 422
+        invalid_range_payload = {
             "rules": [
                 {
                     "id": rule.id,
@@ -436,8 +436,34 @@ class TestsForErrors:
             "delete_rule_ids": [],
         }
 
-        resp = await client_for_tests.post("/splice_prices/batch", json=batch_payload, headers=headers)
-        assert resp.status_code == 400
+        resp_invalid_range = await client_for_tests.post(
+            "/splice_prices/batch", json=invalid_range_payload, headers=headers
+        )
+        assert resp_invalid_range.status_code == 422
+
+        # 2. Ошибка в середине транзакции (несуществующий id правила) откатывает обновление первого правила
+        rollback_payload = {
+            "rules": [
+                {
+                    "id": rule.id,
+                    "splice_material_id": sm.id,
+                    "splice_type_id": st.id,
+                    "price": 999.0,
+                },
+                {
+                    "id": 999999,
+                    "splice_material_id": sm.id,
+                    "splice_type_id": st.id,
+                    "price": 50.0,
+                },
+            ],
+            "delete_rule_ids": [],
+        }
+
+        resp_rollback = await client_for_tests.post(
+            "/splice_prices/batch", json=rollback_payload, headers=headers
+        )
+        assert resp_rollback.status_code == 404
 
         # Проверяем, что исходное правило НЕ изменилось (цена осталась 10.0, а не 999.0)
         resp_check = await client_for_tests.get(f"/splice_prices/{rule.id}", headers=headers)

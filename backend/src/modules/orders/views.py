@@ -97,14 +97,14 @@ async def get_my_order(
 async def list_orders_admin(
     status_filter: Optional[OrderStatus] = Query(default=None, alias="status"),
     payment_status: Optional[OrderPaymentStatus] = Query(default=None),
-    customer_account_type: Optional[str] = Query(default=None),
+    customer_account_type: Optional[str] = Query(default=None, max_length=20),
     is_urgent: Optional[bool] = Query(default=None),
     has_customer_rope: Optional[bool] = Query(default=None),
-    order_number: Optional[str] = Query(default=None),
-    email: Optional[str] = Query(default=None),
+    order_number: Optional[str] = Query(default=None, max_length=50),
+    email: Optional[str] = Query(default=None, max_length=255),
     created_from: Optional[datetime] = Query(default=None),
     created_to: Optional[datetime] = Query(default=None),
-    search: Optional[str] = Query(default=None),
+    search: Optional[str] = Query(default=None, max_length=200),
     sort_by: OrderSortBy = Query(default=OrderSortBy.CREATED_AT),
     sort_order: OrderSortOrder = Query(default=OrderSortOrder.DESC),
     skip: int = Query(default=0, ge=0),
@@ -157,7 +157,11 @@ async def update_order_admin(
     service: OrderService = Depends(get_order_service),
 ):
     """Обновление заказа администратором (финансовые поля оплаченного заказа защищены — 409)."""
-    order_dto, _status_changed = await service.update_order_admin(order_id=order_id, data=data)
+    order_dto, _status_changed = await service.update_order_admin(
+        order_id=order_id,
+        data=data,
+        admin_id=admin.id,
+    )
     return order_dto
 
 
@@ -176,5 +180,6 @@ async def update_order_status_admin(
     order_dto, _status_changed = await service.update_order_status_admin(
         order_id=order_id,
         data=data,
+        admin_id=admin.id,
     )
     return order_dto

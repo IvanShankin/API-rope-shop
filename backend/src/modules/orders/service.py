@@ -1,7 +1,9 @@
+import logging
 from datetime import datetime, UTC
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional, Tuple
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.base.database_model import DEFAULT_LOCALE, Language
@@ -36,8 +38,46 @@ from src.modules.settings.service import SettingsService
 from src.modules.shipping.constants import EU_COUNTRY_CODES
 from src.modules.users.models_dto import UserDTO
 
+logger = logging.getLogger(__name__)
+
 _CENT = Decimal("0.01")
+_MAX_ORDER_AMOUNT_EUR = Decimal("99999999.99")
 _FINANCIAL_FIELDS = frozenset({"shipping_eur", "urgent_surcharge_eur", "total_eur"})
+
+_ALLOWED_STATUS_TRANSITIONS: dict[OrderStatus, frozenset[OrderStatus]] = {
+    OrderStatus.NEW: frozenset({
+        OrderStatus.IN_PROGRESS,
+        OrderStatus.CONFIRMED,
+        OrderStatus.SHIPPED,
+        OrderStatus.CANCELLED,
+    }),
+    OrderStatus.IN_PROGRESS: frozenset({
+        OrderStatus.CONFIRMED,
+        OrderStatus.SHIPPED,
+        OrderStatus.CANCELLED,
+    }),
+    OrderStatus.CONFIRMED: frozenset({
+        OrderStatus.IN_PROGRESS,
+        OrderStatus.SHIPPED,
+        OrderStatus.CANCELLED,
+    }),
+    OrderStatus.SHIPPED: frozenset({
+        OrderStatus.COMPLETED,
+    }),
+    OrderStatus.COMPLETED: frozenset(),
+    OrderStatus.CANCELLED: frozenset(),
+}
+_STATUSES_REQUIRING_PAID = frozenset({
+    OrderStatus.IN_PROGRESS,
+    OrderStatus.CONFIRMED,
+    OrderStatus.SHIPPED,
+    OrderStatus.COMPLETED,
+})
+
+
+def _validate_amount_bounds(value: Decimal, field_name: str) -> None:
+    if value < 0 or value > _MAX_ORDER_AMOUNT_EUR:
+        raise OrderValidationError(f"{field_name} exceeds allowed numeric range.")
 
 
 def _q2(value: Decimal) -> Decimal:
@@ -83,10 +123,13 @@ class OrderService:
     @staticmethod
     def _to_response_dto(order: Order, *, is_admin: bool = False) -> OrderResponseDTO:
         dto = OrderResponseDTO.model_validate(order)
+        updates: dict = {}
         # По ТЗ §4 адрес мастерской для давальческого каната показывается клиенту только после оплаты
-        if not is_admin and order.payment_status != OrderPaymentStatus.PAID:
-            dto = dto.model_copy(update={"workshop_address_snapshot": None})
-        return dto
+        if not is_admin:
+            updates["payment_session_id"] = None
+            if order.payment_status != OrderPaymentStatus.PAID:
+                updates["workshop_address_snapshot"] = None
+        return dto.model_copy(update=updates) if updates else dto
 
     async def _build_workshop_snapshot(self) -> Optional[OrderWorkshopAddressDTO]:
         settings = await self.settings_service.get_settings()
@@ -138,7 +181,8 @@ class OrderService:
 
         effective_locale = _resolve_order_locale(user, locale)
 
-        cart = await self.cart_repo.get_by_user_id(user.id, include_items=True)
+        # Lock cart row to prevent concurrent duplicate checkout orders from the same cart.
+        cart = await self.cart_repo.get_by_user_id(user.id, include_items=True, for_update=True)
         if cart is None or not cart.items:
             raise OrderValidationError("Cart is empty.")
 
@@ -168,6 +212,10 @@ class OrderService:
         urgent_surcharge_eur = _q2(summary.urgent_surcharge_eur)
         shipping_eur = _q2(shipping.shipping_eur)
         total_eur = _q2(subtotal_eur + urgent_surcharge_eur + shipping_eur)
+        _validate_amount_bounds(subtotal_eur, "subtotal_eur")
+        _validate_amount_bounds(urgent_surcharge_eur, "urgent_surcharge_eur")
+        _validate_amount_bounds(shipping_eur, "shipping_eur")
+        _validate_amount_bounds(total_eur, "total_eur")
         vat_rate = _q2(summary.vat_rate)
         vat_amount_eur = _extract_vat_amount(total_eur, vat_rate)
 
@@ -228,7 +276,8 @@ class OrderService:
             raise
         except Exception as exc:
             await self.session_db.rollback()
-            raise ServiceException(str(exc)) from exc
+            logger.error("Order creation failed for user_id=%s: %s", user.id, type(exc).__name__)
+            raise ServiceException("Failed to create order.") from None
 
         created = await self.order_repo.get_by_id_with_items(order.id)
         if created is None:
@@ -253,8 +302,17 @@ class OrderService:
             skip=skip,
             limit=limit,
         )
+        counts = await self.order_repo.get_item_counts_by_order_ids([o.id for o in orders])
         return OrderListResponseDTO(
-            items=[OrderSummaryResponseDTO.model_validate(o) for o in orders],
+            items=[
+                OrderSummaryResponseDTO.model_validate(o).model_copy(
+                    update={
+                        "items_count": counts.get(o.id, (0, 0))[0],
+                        "total_quantity": counts.get(o.id, (0, 0))[1],
+                    }
+                )
+                for o in orders
+            ],
             total=total,
             skip=skip,
             limit=limit,
@@ -302,8 +360,17 @@ class OrderService:
             skip=skip,
             limit=limit,
         )
+        counts = await self.order_repo.get_item_counts_by_order_ids([o.id for o in orders])
         return OrderListResponseDTO(
-            items=[OrderSummaryResponseDTO.model_validate(o) for o in orders],
+            items=[
+                OrderSummaryResponseDTO.model_validate(o).model_copy(
+                    update={
+                        "items_count": counts.get(o.id, (0, 0))[0],
+                        "total_quantity": counts.get(o.id, (0, 0))[1],
+                    }
+                )
+                for o in orders
+            ],
             total=total,
             skip=skip,
             limit=limit,
@@ -319,6 +386,8 @@ class OrderService:
         self,
         order_id: int,
         data: OrderAdminUpdateRequestDTO,
+        *,
+        admin_id: Optional[int] = None,
     ) -> Tuple[OrderResponseDTO, bool]:
         """
         Обновляет заказ администратором. Возвращает (OrderResponseDTO, status_changed).
@@ -327,7 +396,8 @@ class OrderService:
         if not data.model_fields_set:
             raise NoDataForUpdate()
 
-        order = await self.order_repo.get_by_id_with_items(order_id)
+        # Row lock prevents TOCTOU race with concurrent payment webhooks / admin edits.
+        order = await self.order_repo.get_by_id_for_update(order_id)
         if order is None:
             raise OrderNotFound(f"Order #{order_id} not found")
 
@@ -341,7 +411,20 @@ class OrderService:
         status_changed = False
 
         if "status" in data.model_fields_set and data.status is not None:
-            status_changed = data.status != order.status
+            if data.status != order.status:
+                allowed = _ALLOWED_STATUS_TRANSITIONS.get(order.status, frozenset())
+                if data.status not in allowed:
+                    raise OrderValidationError(
+                        f"Order status transition '{order.status.value}' -> '{data.status.value}' is not allowed."
+                    )
+                if (
+                    data.status in _STATUSES_REQUIRING_PAID
+                    and order.payment_status != OrderPaymentStatus.PAID
+                ):
+                    raise OrderPaymentConflict(
+                        "Unpaid order cannot be moved to fulfillment or shipped status."
+                    )
+                status_changed = True
             update_fields["status"] = data.status
             if data.status == OrderStatus.SHIPPED and order.shipped_at is None:
                 update_fields["shipped_at"] = datetime.now(UTC)
@@ -361,6 +444,9 @@ class OrderService:
                 else _q2(Decimal(str(order.urgent_surcharge_eur)))
             )
             expected_total = _q2(Decimal(str(order.subtotal_eur)) + new_urgent + new_shipping)
+            _validate_amount_bounds(new_shipping, "shipping_eur")
+            _validate_amount_bounds(new_urgent, "urgent_surcharge_eur")
+            _validate_amount_bounds(expected_total, "total_eur")
             if "total_eur" in data.model_fields_set and data.total_eur is not None:
                 if _q2(data.total_eur) != expected_total:
                     raise OrderValidationError(
@@ -375,11 +461,30 @@ class OrderService:
 
         if update_fields:
             try:
-                await self.order_repo.update_order(order.id, OrderUpdateDTO(**update_fields))
+                patch_dto = OrderUpdateDTO(**update_fields)
+                if financial_touched:
+                    affected = await self.order_repo.update_order_if_unpaid(order.id, patch_dto)
+                    if affected == 0:
+                        await self.session_db.rollback()
+                        raise OrderPaidModificationForbidden(
+                            "Financial amounts of a paid order cannot be modified."
+                        )
+                else:
+                    await self.order_repo.update_order(order.id, patch_dto)
                 await self.session_db.commit()
+                logger.info(
+                    "Admin order update: order_id=%s admin_id=%s fields=%s status_changed=%s",
+                    order.id,
+                    admin_id,
+                    sorted(update_fields.keys()),
+                    status_changed,
+                )
+            except OrderPaidModificationForbidden:
+                raise
             except Exception as exc:
                 await self.session_db.rollback()
-                raise ServiceException(str(exc)) from exc
+                logger.error("Failed to update order_id=%s: %s", order.id, type(exc).__name__)
+                raise ServiceException("Failed to update order.") from None
 
         refreshed = await self.order_repo.get_by_id_with_items(order.id)
         if refreshed is None:
@@ -390,9 +495,11 @@ class OrderService:
         self,
         order_id: int,
         data: OrderAdminStatusUpdateRequestDTO,
+        *,
+        admin_id: Optional[int] = None,
     ) -> Tuple[OrderResponseDTO, bool]:
         payload = OrderAdminUpdateRequestDTO.model_validate(data.model_dump(exclude_unset=True))
-        return await self.update_order_admin(order_id=order_id, data=payload)
+        return await self.update_order_admin(order_id=order_id, data=payload, admin_id=admin_id)
 
     # ==================== Внутренние методы для модуля payments ====================
 
@@ -403,21 +510,30 @@ class OrderService:
         provider: str,
         session_id: str,
     ) -> OrderResponseDTO:
-        order = await self.order_repo.get_by_id_with_items(order_id)
+        order = await self.order_repo.get_by_id_for_update(order_id)
         if order is None:
             raise OrderNotFound(f"Order #{order_id} not found")
         if order.payment_status == OrderPaymentStatus.PAID:
             raise OrderPaymentConflict("Order is already paid.")
 
         try:
-            await self.order_repo.update_order(
+            affected = await self.order_repo.update_order_if_unpaid(
                 order.id,
                 OrderUpdateDTO(payment_provider=provider, payment_session_id=session_id),
             )
+            if affected == 0:
+                await self.session_db.rollback()
+                raise OrderPaymentConflict("Order is already paid.")
             await self.session_db.commit()
+        except OrderPaymentConflict:
+            raise
+        except IntegrityError:
+            await self.session_db.rollback()
+            raise OrderPaymentConflict("Payment session ID is already assigned to another order.") from None
         except Exception as exc:
             await self.session_db.rollback()
-            raise ServiceException(str(exc)) from exc
+            logger.error("Failed to attach payment session for order_id=%s: %s", order.id, type(exc).__name__)
+            raise ServiceException("Failed to attach payment session.") from None
 
         refreshed = await self.order_repo.get_by_id_with_items(order.id)
         if refreshed is None:
@@ -436,13 +552,14 @@ class OrderService:
         Идемпотентная фиксация подтверждённой оплаты от webhook платёжного провайдера.
         Возвращает (OrderResponseDTO, newly_paid).
         """
-        order = await self.order_repo.get_by_id_with_items(order_id)
+        order = await self.order_repo.get_by_id_for_update(order_id)
         if order is None:
             raise OrderNotFound(f"Order #{order_id} not found")
 
         if order.payment_status == OrderPaymentStatus.PAID:
             if order.payment_transaction_id == transaction_id:
-                return self._to_response_dto(order, is_admin=True), False
+                loaded = await self.order_repo.get_by_id_with_items(order.id)
+                return self._to_response_dto(loaded or order, is_admin=True), False
             raise OrderPaymentConflict(
                 f"Order #{order.order_number} is already paid with a different transaction."
             )
@@ -455,11 +572,26 @@ class OrderService:
             **({"payment_session_id": session_id} if session_id is not None else {}),
         )
         try:
-            await self.order_repo.update_order(order.id, patch)
+            affected = await self.order_repo.update_order_if_unpaid(order.id, patch)
+            if affected == 0:
+                await self.session_db.rollback()
+                current = await self.order_repo.get_by_id_with_items(order.id)
+                if current is not None and current.payment_status == OrderPaymentStatus.PAID:
+                    if current.payment_transaction_id == transaction_id:
+                        return self._to_response_dto(current, is_admin=True), False
+                raise OrderPaymentConflict(
+                    f"Order #{order.order_number} is already paid with a different transaction."
+                )
             await self.session_db.commit()
+        except OrderPaymentConflict:
+            raise
+        except IntegrityError:
+            await self.session_db.rollback()
+            raise OrderPaymentConflict("Payment transaction or session ID is already assigned to another order.") from None
         except Exception as exc:
             await self.session_db.rollback()
-            raise ServiceException(str(exc)) from exc
+            logger.error("Failed to mark order_id=%s paid: %s", order.id, type(exc).__name__)
+            raise ServiceException("Failed to mark order as paid.") from None
 
         refreshed = await self.order_repo.get_by_id_with_items(order.id)
         if refreshed is None:

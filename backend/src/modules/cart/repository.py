@@ -21,20 +21,35 @@ class CartRepository(BaseRepository):
             selectinload(Cart.items).selectinload(CartItem.extras),
         )
 
-    async def get_by_id_with_items(self, cart_id: int) -> Optional[Cart]:
+    async def get_by_id_with_items(
+        self,
+        cart_id: int,
+        *,
+        for_update: bool = False,
+    ) -> Optional[Cart]:
         stmt = (
             select(Cart)
             .options(*self._with_items())
             .where(Cart.id == cart_id)
             .execution_options(populate_existing=True)
         )
+        if for_update:
+            stmt = stmt.with_for_update()
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_by_user_id(self, user_id: int, include_items: bool = True) -> Optional[Cart]:
+    async def get_by_user_id(
+        self,
+        user_id: int,
+        include_items: bool = True,
+        *,
+        for_update: bool = False,
+    ) -> Optional[Cart]:
         stmt = select(Cart).where(Cart.user_id == user_id)
         if include_items:
             stmt = stmt.options(*self._with_items()).execution_options(populate_existing=True)
+        if for_update:
+            stmt = stmt.with_for_update()
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
@@ -42,6 +57,8 @@ class CartRepository(BaseRepository):
         self,
         guest_token_hash: str,
         include_items: bool = True,
+        *,
+        for_update: bool = False,
     ) -> Optional[Cart]:
         now = datetime.now(UTC)
         stmt = select(Cart).where(
@@ -50,6 +67,8 @@ class CartRepository(BaseRepository):
         )
         if include_items:
             stmt = stmt.options(*self._with_items()).execution_options(populate_existing=True)
+        if for_update:
+            stmt = stmt.with_for_update()
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 

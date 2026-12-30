@@ -24,6 +24,10 @@ _SORT_COLUMNS = {
 }
 
 
+def escape_like_pattern(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 class OrderRepository(BaseRepository):
 
     def __init__(self, session: AsyncSession):
@@ -44,6 +48,16 @@ class OrderRepository(BaseRepository):
             select(Order)
             .options(*self._with_items())
             .where(Order.id == order_id)
+            .execution_options(populate_existing=True)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_by_id_for_update(self, order_id: int) -> Optional[Order]:
+        stmt = (
+            select(Order)
+            .where(Order.id == order_id)
+            .with_for_update()
             .execution_options(populate_existing=True)
         )
         result = await self.session.execute(stmt)
@@ -104,6 +118,37 @@ class OrderRepository(BaseRepository):
         )
         await self.session.execute(stmt)
 
+    async def update_order_if_unpaid(self, order_id: int, data: OrderUpdateDTO) -> int:
+        values = data.model_dump(exclude_unset=True)
+        if not values:
+            return 0
+        stmt = (
+            update(Order)
+            .where(Order.id == order_id, Order.payment_status != OrderPaymentStatus.PAID)
+            .values(**values)
+            .execution_options(synchronize_session="fetch")
+        )
+        result = await self.session.execute(stmt)
+        return int(result.rowcount or 0)
+
+    async def get_item_counts_by_order_ids(self, order_ids: Sequence[int]) -> dict[int, Tuple[int, int]]:
+        if not order_ids:
+            return {}
+        stmt = (
+            select(
+                OrderItem.order_id,
+                func.count(OrderItem.id),
+                func.coalesce(func.sum(OrderItem.quantity), 0),
+            )
+            .where(OrderItem.order_id.in_(list(order_ids)))
+            .group_by(OrderItem.order_id)
+        )
+        result = await self.session.execute(stmt)
+        return {
+            int(row[0]): (int(row[1]), int(row[2]))
+            for row in result.all()
+        }
+
     async def list_orders(
         self,
         *,
@@ -137,23 +182,27 @@ class OrderRepository(BaseRepository):
         if has_customer_rope is not None:
             conditions.append(Order.has_customer_rope.is_(has_customer_rope))
         if order_number:
-            conditions.append(Order.order_number.ilike(f"%{order_number.strip()}%"))
+            conditions.append(
+                Order.order_number.ilike(f"%{escape_like_pattern(order_number.strip())}%", escape="\\")
+            )
         if email:
-            conditions.append(Order.customer_email.ilike(f"%{email.strip()}%"))
+            conditions.append(
+                Order.customer_email.ilike(f"%{escape_like_pattern(email.strip())}%", escape="\\")
+            )
         if created_from is not None:
             conditions.append(Order.created_at >= created_from)
         if created_to is not None:
             conditions.append(Order.created_at <= created_to)
         if search:
-            pattern = f"%{search.strip()}%"
+            pattern = f"%{escape_like_pattern(search.strip())}%"
             conditions.append(
                 or_(
-                    Order.order_number.ilike(pattern),
-                    Order.customer_name.ilike(pattern),
-                    Order.customer_email.ilike(pattern),
-                    Order.customer_phone.ilike(pattern),
-                    Order.company_name.ilike(pattern),
-                    Order.tracking_number.ilike(pattern),
+                    Order.order_number.ilike(pattern, escape="\\"),
+                    Order.customer_name.ilike(pattern, escape="\\"),
+                    Order.customer_email.ilike(pattern, escape="\\"),
+                    Order.customer_phone.ilike(pattern, escape="\\"),
+                    Order.company_name.ilike(pattern, escape="\\"),
+                    Order.tracking_number.ilike(pattern, escape="\\"),
                 )
             )
 
@@ -165,7 +214,7 @@ class OrderRepository(BaseRepository):
         sort_col = _SORT_COLUMNS.get(sort_by, Order.created_at)
         order_expr = asc(sort_col) if sort_order == "asc" else desc(sort_col)
 
-        stmt = select(Order).options(*self._with_items())
+        stmt = select(Order)
         if conditions:
             stmt = stmt.where(*conditions)
         stmt = stmt.order_by(order_expr, desc(Order.id)).offset(skip).limit(limit)

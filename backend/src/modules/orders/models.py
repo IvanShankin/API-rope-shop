@@ -11,6 +11,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     Sequence,
@@ -173,8 +174,8 @@ class Order(Base):
 
     # Платёжные данные (заполняются модулем payments / webhook)
     payment_provider: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
-    payment_session_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, index=True)
-    payment_transaction_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, index=True)
+    payment_session_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    payment_transaction_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Трекинг DHL
@@ -225,6 +226,18 @@ class Order(Base):
         CheckConstraint("packaging_weight_g >= 0", name="ck_orders_packaging_weight_non_negative"),
         CheckConstraint("total_weight_g >= 0", name="ck_orders_total_weight_non_negative"),
         CheckConstraint("parcels_count >= 0", name="ck_orders_parcels_count_non_negative"),
+        Index(
+            "uq_orders_payment_session_id_not_null",
+            "payment_session_id",
+            unique=True,
+            postgresql_where=text("payment_session_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_orders_payment_transaction_id_not_null",
+            "payment_transaction_id",
+            unique=True,
+            postgresql_where=text("payment_transaction_id IS NOT NULL"),
+        ),
     )
 
 
@@ -259,22 +272,22 @@ class OrderItem(Base):
         Integer, ForeignKey("products.id", ondelete="SET NULL"), nullable=True, index=True
     )
     variant_id: Mapped[Optional[int]] = mapped_column(
-        Integer, ForeignKey("product_variants.id", ondelete="SET NULL"), nullable=True
+        Integer, ForeignKey("product_variants.id", ondelete="SET NULL"), nullable=True, index=True
     )
     color_id: Mapped[Optional[int]] = mapped_column(
-        Integer, ForeignKey("colors.id", ondelete="SET NULL"), nullable=True
+        Integer, ForeignKey("colors.id", ondelete="SET NULL"), nullable=True, index=True
     )
     end_a_type_id: Mapped[Optional[int]] = mapped_column(
-        Integer, ForeignKey("splice_types.id", ondelete="SET NULL"), nullable=True
+        Integer, ForeignKey("splice_types.id", ondelete="SET NULL"), nullable=True, index=True
     )
     end_b_type_id: Mapped[Optional[int]] = mapped_column(
-        Integer, ForeignKey("splice_types.id", ondelete="SET NULL"), nullable=True
+        Integer, ForeignKey("splice_types.id", ondelete="SET NULL"), nullable=True, index=True
     )
     splice_type_id: Mapped[Optional[int]] = mapped_column(
-        Integer, ForeignKey("splice_types.id", ondelete="SET NULL"), nullable=True
+        Integer, ForeignKey("splice_types.id", ondelete="SET NULL"), nullable=True, index=True
     )
     splice_material_id: Mapped[Optional[int]] = mapped_column(
-        Integer, ForeignKey("splice_materials.id", ondelete="SET NULL"), nullable=True
+        Integer, ForeignKey("splice_materials.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
     # Снапшот конфигурации
@@ -324,6 +337,14 @@ class OrderItem(Base):
 
     __table_args__ = (
         CheckConstraint("quantity >= 1 AND quantity <= 10000", name="ck_order_items_quantity_range"),
+        CheckConstraint("base_cost_eur >= 0", name="ck_order_items_base_cost_non_negative"),
+        CheckConstraint("extras_cost_eur >= 0", name="ck_order_items_extras_cost_non_negative"),
+        CheckConstraint("end_a_cost_eur >= 0", name="ck_order_items_end_a_cost_non_negative"),
+        CheckConstraint("end_b_cost_eur >= 0", name="ck_order_items_end_b_cost_non_negative"),
+        CheckConstraint("unit_price_eur >= 0", name="ck_order_items_unit_price_non_negative"),
+        CheckConstraint("total_eur >= 0", name="ck_order_items_total_non_negative"),
+        CheckConstraint("weight_g >= 0", name="ck_order_items_weight_non_negative"),
+        CheckConstraint("splices_count >= 0", name="ck_order_items_splices_count_non_negative"),
     )
 
 
@@ -357,3 +378,9 @@ class OrderItemExtra(Base):
 
     order_item: Mapped["OrderItem"] = relationship("OrderItem", back_populates="extras")
     extra: Mapped[Optional["ConfiguratorExtra"]] = relationship("ConfiguratorExtra")
+
+    __table_args__ = (
+        CheckConstraint("quantity >= 1", name="ck_order_item_extras_quantity_positive"),
+        CheckConstraint("unit_price_eur >= 0", name="ck_order_item_extras_unit_price_non_negative"),
+        CheckConstraint("total_eur >= 0", name="ck_order_item_extras_total_non_negative"),
+    )

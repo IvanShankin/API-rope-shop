@@ -75,7 +75,11 @@ class OrderAdminUpdateRequestDTO(BaseModel):
     """
 
     status: Optional[OrderStatus] = None
-    tracking_number: Optional[str] = Field(default=None, max_length=100)
+    tracking_number: Optional[str] = Field(
+        default=None,
+        max_length=100,
+        pattern=r"^[A-Za-z0-9\-_ ]*$",
+    )
     shipping_eur: Optional[Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     urgent_surcharge_eur: Optional[Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     total_eur: Optional[Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2)
@@ -87,7 +91,11 @@ class OrderAdminStatusUpdateRequestDTO(BaseModel):
     """Обновление статуса исполнения и (опционально) трек-номера DHL."""
 
     status: OrderStatus
-    tracking_number: Optional[str] = Field(default=None, max_length=100)
+    tracking_number: Optional[str] = Field(
+        default=None,
+        max_length=100,
+        pattern=r"^[A-Za-z0-9\-_ ]*$",
+    )
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 

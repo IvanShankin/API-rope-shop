@@ -1,8 +1,9 @@
 from typing import List
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from starlette import status
 
+from src.core.rate_limit import limiter
 from src.modules.check_permission.depends import get_current_admin
 from src.modules.shipping.depends import get_shipping_service
 from src.modules.shipping.models_dto import (
@@ -32,7 +33,9 @@ router = APIRouter(prefix="/shipping", tags=["Shipping"])
     response_model=ShippingTariffsPublicResponseDTO,
     status_code=status.HTTP_200_OK,
 )
+@limiter.limit("60/minute")
 async def get_public_tariffs(
+    request: Request,
     service: ShippingService = Depends(get_shipping_service),
 ):
     """Актуальная таблица тарифов DHL, зон доставки и порогов бесплатной доставки."""
@@ -44,7 +47,9 @@ async def get_public_tariffs(
     response_model=ShippingCalculateResponseDTO,
     status_code=status.HTTP_200_OK,
 )
+@limiter.limit("60/minute")
 async def calculate_shipping(
+    request: Request,
     data: ShippingCalculateRequestDTO,
     service: ShippingService = Depends(get_shipping_service),
 ):

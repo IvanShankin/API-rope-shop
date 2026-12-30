@@ -6,6 +6,11 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from src.modules.base.orm_dto import ORMDTO
 
+MAX_SHIPPING_WEIGHT_G = 10_000_000
+MAX_SHIPPING_SUBTOTAL_EUR = Decimal("10000000.00")
+MAX_SHIPPING_RATES_COUNT = 100
+MAX_SHIPPING_COUNTRIES_COUNT = 100
+
 CountryCodeStr = Annotated[
     str,
     StringConstraints(strip_whitespace=True, to_upper=True, min_length=2, max_length=2),
@@ -78,8 +83,13 @@ class ShippingTariffsPublicResponseDTO(BaseModel):
 
 class ShippingCalculateRequestDTO(BaseModel):
     country_code: CountryCodeStr
-    weight_g: int = Field(ge=0)
-    subtotal_eur: Decimal = Field(ge=0)
+    weight_g: int = Field(ge=0, le=MAX_SHIPPING_WEIGHT_G)
+    subtotal_eur: Decimal = Field(
+        ge=0,
+        le=MAX_SHIPPING_SUBTOTAL_EUR,
+        max_digits=12,
+        allow_inf_nan=False,
+    )
     force_parcel: bool = False
 
 
@@ -98,13 +108,13 @@ class ShippingCalculateResponseDTO(BaseModel):
 
 
 class ShippingRateCreateRequestDTO(BaseModel):
-    max_weight_g: int = Field(gt=0)
+    max_weight_g: int = Field(gt=0, le=MAX_SHIPPING_WEIGHT_G)
     price_eur: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
     is_active: bool = True
 
 
 class ShippingRateUpdateRequestDTO(BaseModel):
-    max_weight_g: Optional[int] = Field(default=None, gt=0)
+    max_weight_g: Optional[int] = Field(default=None, gt=0, le=MAX_SHIPPING_WEIGHT_G)
     price_eur: Optional[Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     is_active: Optional[bool] = None
 
@@ -112,17 +122,17 @@ class ShippingRateUpdateRequestDTO(BaseModel):
 
 
 class ShippingRateBulkItemDTO(BaseModel):
-    max_weight_g: int = Field(gt=0)
+    max_weight_g: int = Field(gt=0, le=MAX_SHIPPING_WEIGHT_G)
     price_eur: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
     is_active: bool = True
 
 
 class ShippingZoneRatesBulkRequestDTO(BaseModel):
-    rates: List[ShippingRateBulkItemDTO] = Field(min_length=1)
+    rates: List[ShippingRateBulkItemDTO] = Field(min_length=1, max_length=MAX_SHIPPING_RATES_COUNT)
 
 
 class ShippingZoneCountriesUpdateRequestDTO(BaseModel):
-    countries: List[CountryCodeStr] = Field(default_factory=list)
+    countries: List[CountryCodeStr] = Field(default_factory=list, max_length=MAX_SHIPPING_COUNTRIES_COUNT)
 
 
 class ShippingZoneCreateRequestDTO(BaseModel):
@@ -132,7 +142,7 @@ class ShippingZoneCreateRequestDTO(BaseModel):
     is_default: bool = False
     is_active: bool = True
     index: int = Field(default=0, ge=0)
-    countries: List[CountryCodeStr] = Field(default_factory=list)
+    countries: List[CountryCodeStr] = Field(default_factory=list, max_length=MAX_SHIPPING_COUNTRIES_COUNT)
     copy_rates_from_zone_id: Optional[int] = None
 
     model_config = ConfigDict(str_strip_whitespace=True)

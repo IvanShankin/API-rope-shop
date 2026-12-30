@@ -64,14 +64,16 @@ def calculate_parcels_shipping_cost(
         raise ShippingValidationError("Shipping zone has no active weight rates")
 
     max_rate = sorted_rates[-1]
-    remaining = total_weight_g
-    total_cost = Decimal("0.00")
-    parcels = 0
+    if max_rate.max_weight_g <= 0:
+        raise ShippingValidationError("Shipping zone has invalid max weight rate")
 
-    while remaining > max_rate.max_weight_g:
-        total_cost += Decimal(str(max_rate.price_eur))
-        parcels += 1
-        remaining -= max_rate.max_weight_g
+    full_parcels, remaining = divmod(total_weight_g, max_rate.max_weight_g)
+    if remaining == 0:
+        full_parcels -= 1
+        remaining = max_rate.max_weight_g
+
+    total_cost = Decimal(str(max_rate.price_eur)) * full_parcels
+    parcels = full_parcels
 
     matched = next((r for r in sorted_rates if r.max_weight_g >= remaining), max_rate)
     total_cost += Decimal(str(matched.price_eur))

@@ -107,7 +107,7 @@ def get_real_client_ip(request: Request, trusted_proxies: Optional[List[str]] = 
 
 
 # Если в тестах — лимитер по умолчанию выключен, и используется in-memory хранилище
-is_test_mode = config.env.mode == "TEST"
+is_test_mode = config.env.mode.upper() == "TEST"
 
 limiter = Limiter(
     key_func=get_real_client_ip,

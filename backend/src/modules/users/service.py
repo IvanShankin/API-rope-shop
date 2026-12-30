@@ -41,11 +41,20 @@ class UsersService:
         """Преобразует пароль в хеш.
         :return: хэш пароля
         """
+        if "\x00" in password:
+            raise ValidationError("Password cannot contain null bytes.")
+        if len(password.encode("utf-8")) > 72:
+            raise ValidationError("Password cannot exceed 72 UTF-8 bytes.")
         return self.cr_context.hash(password)
 
     def verify_password(self, plain_password: str, hashed_password: str) -> bool:
         """Проверяет, совпадает ли пароль с хешем."""
-        return self.cr_context.verify(plain_password, hashed_password)
+        if not plain_password or "\x00" in plain_password or len(plain_password.encode("utf-8")) > 4096:
+            return False
+        try:
+            return self.cr_context.verify(plain_password, hashed_password)
+        except (ValueError, TypeError):
+            return False
 
     async def get_user_by_username_or_email(self, username_or_email: str) -> UserDTO | None:
         result = await self.users_repo.get_user_by_username_or_email(username_or_email)

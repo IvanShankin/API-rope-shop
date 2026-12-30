@@ -57,12 +57,12 @@ class LoginGuard:
 
         pair_key = self._ip_id_key(ip, identifier)
         pair_count = await self.redis.incr(pair_key)
-        if pair_count == 1 or pair_count == sec.login_max_attempts_per_ip_id:
+        if pair_count == 1 or pair_count == sec.login_max_attempts_per_ip_id or (await self.redis.ttl(pair_key)) == -1:
             await self.redis.expire(pair_key, sec.login_lockout_seconds_ip_id)
 
         id_key = self._id_key(identifier)
         id_count = await self.redis.incr(id_key)
-        if id_count == 1 or id_count == sec.login_max_attempts_per_id:
+        if id_count == 1 or id_count == sec.login_max_attempts_per_id or (await self.redis.ttl(id_key)) == -1:
             await self.redis.expire(id_key, sec.login_lockout_seconds_id)
 
     async def reset(self, ip: str, identifier: str) -> None:

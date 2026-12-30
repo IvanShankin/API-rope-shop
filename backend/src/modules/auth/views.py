@@ -1,7 +1,7 @@
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from starlette import status
@@ -302,6 +302,7 @@ async def google_exchange(
 @limiter.limit("3/15minute")
 async def forgot_password(
     request: Request,
+    background_tasks: BackgroundTasks,
     data: ForgotPasswordRequest,
     auth_service: AuthService = Depends(get_auth_service),
     google_oauth_service: GoogleOAuthService = Depends(get_google_oauth_service),
@@ -318,6 +319,7 @@ async def forgot_password(
         data=data,
         ip=client_ip,
         frontend_origin=frontend_origin,
+        background_tasks=background_tasks,
     )
 
 
@@ -329,4 +331,5 @@ async def reset_password(
     auth_service: AuthService = Depends(get_auth_service),
 ):
     """Сбрасывает пароль по временной одноразовой ссылке."""
-    return await auth_service.reset_password(data=data)
+    client_ip = get_real_client_ip(request)
+    return await auth_service.reset_password(data=data, ip=client_ip)

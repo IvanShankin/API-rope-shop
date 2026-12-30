@@ -1,8 +1,11 @@
+import asyncio
 import hashlib
 import logging
 import secrets
+import threading
 from datetime import datetime, timedelta, UTC
 
+from fastapi import BackgroundTasks
 from sqlalchemy.exc import IntegrityError
 
 from src.core.config import Config
@@ -39,9 +42,21 @@ from src.modules.users.service import UsersService
 
 logger = logging.getLogger(__name__)
 
+_DUMMY_HASH_LOCK = threading.Lock()
+_DUMMY_PASSWORD_HASH: str | None = None
+
 
 def _sha256_hex(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _get_or_init_dummy_hash(hash_fn) -> str:
+    global _DUMMY_PASSWORD_HASH
+    if _DUMMY_PASSWORD_HASH is None:
+        with _DUMMY_HASH_LOCK:
+            if _DUMMY_PASSWORD_HASH is None:
+                _DUMMY_PASSWORD_HASH = hash_fn(secrets.token_urlsafe(32))
+    return _DUMMY_PASSWORD_HASH
 
 
 class AuthService:
@@ -63,14 +78,12 @@ class AuthService:
         self.captcha_service = captcha_service
         self.password_reset_repo = password_reset_repo
         self.email_sender = email_sender
-        self._dummy_password_hash: str | None = None
 
-    def _get_dummy_password_hash(self) -> str:
-        if self._dummy_password_hash is None:
-            self._dummy_password_hash = self.users_service._get_hash_password(
-                secrets.token_urlsafe(32)
-            )
-        return self._dummy_password_hash
+    async def _get_dummy_password_hash(self) -> str:
+        return await asyncio.to_thread(
+            _get_or_init_dummy_hash,
+            self.users_service._get_hash_password,
+        )
 
     async def get_current_user(
         self,
@@ -130,12 +143,16 @@ class AuthService:
 
         if not user or not user.hashed_password:
             # Выравниваем время ответа, чтобы усложнить перебор существующих email
-            self.users_service.verify_password(password, self._get_dummy_password_hash())
+            dummy_hash = await self._get_dummy_password_hash()
+            await asyncio.to_thread(self.users_service.verify_password, password, dummy_hash)
             if self.login_guard is not None:
                 await self.login_guard.record_failure(ip=ip, identifier=guard_id)
             raise InvalidCredentials()
 
-        if not self.users_service.verify_password(password, user.hashed_password):
+        password_ok = await asyncio.to_thread(
+            self.users_service.verify_password, password, user.hashed_password
+        )
+        if not password_ok:
             if self.login_guard is not None:
                 await self.login_guard.record_failure(ip=ip, identifier=guard_id)
             raise InvalidCredentials()
@@ -248,12 +265,15 @@ class AuthService:
             )
             if reset_password:
                 await self.users_service.refresh_token_repo.delete_by_user_id(user.id)
+                if self.password_reset_repo is not None:
+                    await self.password_reset_repo.invalidate_user_tokens(user.id, now)
             await self.users_service.session_db.commit()
             if updated is not None:
                 await self.users_service.session_db.refresh(updated)
         except Exception as e:
             await self.users_service.session_db.rollback()
-            raise ServiceException(str(e)) from e
+            logger.error("Google account linking failed for user_id=%s: %s", user.id, type(e).__name__)
+            raise ServiceException("Failed to link Google account.") from None
 
         user_dto = UserDTO.model_validate(updated) if updated is not None else user
         tokens = await self.token_service.create_token_response(user_id=user_dto.id)
@@ -265,11 +285,33 @@ class AuthService:
             is_new_user=False,
         )
 
+    async def _send_password_reset_email_safe(
+        self,
+        *,
+        user_id: int,
+        to_email: str,
+        subject: str,
+        text_body: str,
+        html_body: str,
+    ) -> None:
+        if self.email_sender is None:
+            return
+        try:
+            await self.email_sender.send_email(
+                to_email=to_email,
+                subject=subject,
+                body=text_body,
+                html_body=html_body,
+            )
+        except Exception as e:
+            logger.error("Failed to send password reset email for user_id=%s: %s", user_id, type(e).__name__)
+
     async def request_password_reset(
         self,
         data: ForgotPasswordRequest,
         ip: str = "unknown",
         frontend_origin: str | None = None,
+        background_tasks: BackgroundTasks | None = None,
     ) -> ForgotPasswordResponse:
         generic_response = ForgotPasswordResponse()
         if self.captcha_service is not None:
@@ -286,7 +328,7 @@ class AuthService:
             return generic_response
 
         user = await self.users_service.get_user_by_email(normalized_email)
-        if not user or not user.is_active:
+        if not user or not user.is_active or user.role == UserRole.ADMIN:
             return generic_response
 
         expires_minutes = self.config.auth_security.password_reset_token_expire_minutes
@@ -303,7 +345,7 @@ class AuthService:
             await self.password_reset_repo.session.commit()
         except Exception as e:
             await self.password_reset_repo.session.rollback()
-            logger.error("Failed to persist password reset token for user_id=%s: %s", user.id, e)
+            logger.error("Failed to persist password reset token for user_id=%s: %s", user.id, type(e).__name__)
             return generic_response
 
         base_url = (
@@ -321,20 +363,31 @@ class AuthService:
             localedir=self.config.paths.locales_dir,
         )
 
-        try:
-            await self.email_sender.send_email(
+        if background_tasks is not None:
+            background_tasks.add_task(
+                self._send_password_reset_email_safe,
+                user_id=user.id,
                 to_email=user.email,
                 subject=subject,
-                body=text_body,
+                text_body=text_body,
                 html_body=html_body,
             )
-        except Exception as e:
-            # Не раскрываем наличие аккаунта или ошибки SMTP клиенту
-            logger.error("Failed to send password reset email to user_id=%s: %s", user.id, e)
+        else:
+            await self._send_password_reset_email_safe(
+                user_id=user.id,
+                to_email=user.email,
+                subject=subject,
+                text_body=text_body,
+                html_body=html_body,
+            )
 
         return generic_response
 
-    async def reset_password(self, data: ResetPasswordRequest) -> ResetPasswordResponse:
+    async def reset_password(
+        self,
+        data: ResetPasswordRequest,
+        ip: str = "unknown",
+    ) -> ResetPasswordResponse:
         if self.password_reset_repo is None:
             raise ServiceException("Password reset repository is not configured")
 
@@ -344,11 +397,13 @@ class AuthService:
             raise InvalidResetToken()
 
         user = await self.users_service.get_user_by_id(reset_entry.user_id)
-        if not user or not user.is_active:
+        if not user or not user.is_active or user.role == UserRole.ADMIN:
             raise InvalidResetToken()
 
         now = datetime.now(UTC)
-        new_hashed_password = self.users_service._get_hash_password(data.new_password)
+        new_hashed_password = await asyncio.to_thread(
+            self.users_service._get_hash_password, data.new_password
+        )
 
         try:
             marked = await self.password_reset_repo.mark_used(reset_entry.id, now)
@@ -365,11 +420,12 @@ class AuthService:
             raise
         except Exception as e:
             await self.users_service.session_db.rollback()
-            raise ServiceException(str(e)) from e
+            logger.error("Password reset failed for user_id=%s: %s", user.id, type(e).__name__)
+            raise ServiceException("Failed to reset password.") from None
 
         if self.login_guard is not None:
-            await self.login_guard.reset_identifier(user.email)
+            await self.login_guard.reset(ip=ip, identifier=user.email)
             if user.username:
-                await self.login_guard.reset_identifier(user.username)
+                await self.login_guard.reset(ip=ip, identifier=user.username)
 
         return ResetPasswordResponse()

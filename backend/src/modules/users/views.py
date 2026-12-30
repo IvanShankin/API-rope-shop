@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from starlette import status
 
+from src.core.rate_limit import limiter
 from src.modules.auth.depends import get_current_user
 from src.modules.users.depends import get_user_service
 from src.modules.users.models_dto import (
@@ -35,7 +36,9 @@ async def update_me(
     response_model=ChangePasswordResponse,
     status_code=status.HTTP_200_OK,
 )
+@limiter.limit("10/minute")
 async def change_password(
+    request: Request,
     data: ChangePasswordDTO,
     current_user: UserDTO = Depends(get_current_user),
     service: UsersService = Depends(get_user_service),

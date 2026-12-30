@@ -5,7 +5,9 @@ from fastapi.security import OAuth2PasswordBearer
 
 from src.modules.auth.auth_service import AuthService
 from src.modules.auth.depends import get_auth_service, get_current_user
+from src.modules.auth.exception import InvalidJWTToken, UserInactive
 from src.modules.check_permission.exception import PermissionErrorService
+from src.modules.users.exception import UserNotFound
 from src.modules.users.models import UserRole
 from src.modules.users.models_dto import UserDTO
 
@@ -24,7 +26,7 @@ async def get_optional_current_user(
         return None
     try:
         return await auth_service.get_current_user(token)
-    except Exception:
+    except (InvalidJWTToken, UserNotFound, UserInactive):
         return None
 
 

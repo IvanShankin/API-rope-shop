@@ -13,8 +13,30 @@ from pydantic import (
     model_validator,
 )
 
+from src.modules.base.database_model import Language
 from src.modules.base.orm_dto import ORMDTO
 from src.modules.users.models import AccountType, UserRole
+
+_MAX_BCRYPT_BYTES = 72
+_MAX_VERIFY_PASSWORD_BYTES = 4096
+
+
+def validate_new_password_bytes(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("Password cannot contain null bytes")
+    if len(value.encode("utf-8")) > _MAX_BCRYPT_BYTES:
+        raise ValueError(f"Password cannot exceed {_MAX_BCRYPT_BYTES} UTF-8 bytes")
+    return value
+
+
+def _validate_preferred_language(value: str | None) -> str | None:
+    if value is None:
+        return None
+    try:
+        Language(value)
+    except ValueError:
+        raise ValueError("Unsupported preferred_language value") from None
+    return value
 
 
 def _empty_to_none(value: str | None) -> str | None:
@@ -98,7 +120,7 @@ class UserResponse(ORMDTO):
 class RegisterUserRequestDTO(BaseModel):
     email: EmailStr
     username: str | None = Field(default=None, max_length=64)
-    password: str = Field(min_length=8)
+    password: str = Field(min_length=8, max_length=72)
     account_type: AccountType = AccountType.B2C
     full_name: str | None = Field(default=None, max_length=500)
     phone: str | None = Field(default=None, max_length=100)
@@ -109,9 +131,19 @@ class RegisterUserRequestDTO(BaseModel):
     company_phone: str | None = Field(default=None, max_length=100)
     company_website: str | None = Field(default=None, max_length=1000)
     company_info: str | None = Field(default=None, max_length=10000)
-    captcha_token: str | None = None
+    captcha_token: str | None = Field(default=None, max_length=4096)
 
     model_config = ConfigDict(from_attributes=True, str_strip_whitespace=True)
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, value: str) -> str:
+        return validate_new_password_bytes(value)
+
+    @field_validator("preferred_language")
+    @classmethod
+    def check_preferred_language(cls, value: str | None) -> str | None:
+        return _validate_preferred_language(value)
 
     @field_validator("username")
     @classmethod
@@ -156,6 +188,11 @@ class UpdateUserProfileRequestDTO(BaseModel):
             raise ValueError("Account type 'official' cannot be set via profile update")
         return value
 
+    @field_validator("preferred_language")
+    @classmethod
+    def check_preferred_language(cls, value: str | None) -> str | None:
+        return _validate_preferred_language(value)
+
 
 class CreateUserDTO(BaseModel):
     email: str
@@ -181,15 +218,31 @@ class CreateUserDTO(BaseModel):
 class ChangePasswordDTO(BaseModel):
     current_password: str = Field(
         min_length=1,
+        max_length=_MAX_VERIFY_PASSWORD_BYTES,
         validation_alias=AliasChoices("current_password", "old_password"),
     )
-    new_password: str = Field(min_length=8)
+    new_password: str = Field(min_length=8, max_length=72)
     confirm_password: str | None = Field(
         default=None,
+        max_length=72,
         validation_alias=AliasChoices("confirm_password", "new_password_confirm"),
     )
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    @field_validator("current_password")
+    @classmethod
+    def check_current_password(cls, value: str) -> str:
+        if "\x00" in value:
+            raise ValueError("Password cannot contain null bytes")
+        if len(value.encode("utf-8")) > _MAX_VERIFY_PASSWORD_BYTES:
+            raise ValueError("Password is too long")
+        return value
+
+    @field_validator("new_password")
+    @classmethod
+    def check_new_password(cls, value: str) -> str:
+        return validate_new_password_bytes(value)
 
     @model_validator(mode="after")
     def validate_password_match(self):

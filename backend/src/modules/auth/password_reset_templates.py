@@ -8,7 +8,8 @@ EMAILS_DOMAIN = "emails"
 
 
 def resolve_reset_language(preferred_language: str | None, requested_language: str | None = None) -> str:
-    for candidate in (requested_language, preferred_language):
+    # Prefer the user's saved account language over attacker-controlled request input.
+    for candidate in (preferred_language, requested_language):
         if candidate and str(candidate).strip():
             resolved = normalize_language(candidate, default="__invalid__")
             if resolved != "__invalid__":

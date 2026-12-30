@@ -1,10 +1,10 @@
-from pydantic import AliasChoices, BaseModel, EmailStr, Field, model_validator
+from pydantic import AliasChoices, BaseModel, EmailStr, Field, field_validator, model_validator
 
-from src.modules.users.models_dto import UserResponse
+from src.modules.users.models_dto import UserResponse, validate_new_password_bytes
 
 
 class RefreshTokenRequest(BaseModel):
-    refresh_token: str
+    refresh_token: str = Field(min_length=1, max_length=512)
 
 
 class TokenResponse(BaseModel):
@@ -35,7 +35,7 @@ class GoogleUserInfo(BaseModel):
 
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
-    captcha_token: str | None = None
+    captcha_token: str | None = Field(default=None, max_length=4096)
     lang: str | None = Field(default=None, max_length=10)
 
 
@@ -45,11 +45,17 @@ class ForgotPasswordResponse(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str = Field(min_length=1, max_length=512)
-    new_password: str = Field(min_length=8)
+    new_password: str = Field(min_length=8, max_length=72)
     confirm_password: str | None = Field(
         default=None,
+        max_length=72,
         validation_alias=AliasChoices("confirm_password", "new_password_confirm"),
     )
+
+    @field_validator("new_password")
+    @classmethod
+    def check_new_password(cls, value: str) -> str:
+        return validate_new_password_bytes(value)
 
     @model_validator(mode="after")
     def validate_password_match(self):
@@ -63,7 +69,7 @@ class ResetPasswordResponse(BaseModel):
 
 
 class LogoutRequest(BaseModel):
-    refresh_token: str
+    refresh_token: str = Field(min_length=1, max_length=512)
 
 
 class LogoutResponse(BaseModel):

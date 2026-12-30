@@ -36,7 +36,7 @@ async def get_all_applications(
     locale: Optional[Language] = Query(None, description="Language for translation localization"),
     is_active: Optional[bool] = Query(None, description="Filter by active status"),
     skip: int = Query(0, ge=0, description="Offset"),
-    limit: Optional[int] = Query(None, ge=1, description="Limit"),
+    limit: int = Query(100, ge=1, le=100, description="Limit"),
     service: ProductApplicationService = Depends(get_product_application_service),
     admin: Optional[UserDTO] = Depends(get_optional_admin),
 ) -> List[ProductApplicationResponseDTO]:

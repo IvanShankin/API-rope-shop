@@ -33,7 +33,7 @@ async def get_all_work_photos(
     is_active: Optional[bool] = Query(None, description="Filter by active status (admin only)"),
     locale: Optional[Language] = Query(None, description="Preferred language for title and description"),
     skip: int = Query(0, ge=0, description="Pagination offset"),
-    limit: Optional[int] = Query(None, ge=1, description="Pagination limit"),
+    limit: int = Query(100, ge=1, le=100, description="Pagination limit"),
     admin: Optional[UserDTO] = Depends(get_optional_admin),
     service: WorkPhotoService = Depends(get_work_photo_service),
 ) -> List[WorkPhotoResponseDTO]:

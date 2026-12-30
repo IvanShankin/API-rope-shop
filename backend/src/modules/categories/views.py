@@ -36,7 +36,7 @@ async def get_all_categories(
     locale: Optional[Language] = Query(None, description="Language for translation localization"),
     is_active: Optional[bool] = Query(None, description="Filter by active status (admin only)"),
     skip: int = Query(0, ge=0, description="Pagination offset"),
-    limit: Optional[int] = Query(None, ge=1, description="Pagination limit"),
+    limit: int = Query(100, ge=1, le=100, description="Pagination limit"),
     admin: Optional[UserDTO] = Depends(get_optional_admin),
     service: CategoryService = Depends(get_category_service),
 ) -> CategoryListResponseDTO:

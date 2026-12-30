@@ -78,14 +78,14 @@ async def create_quote_request(
 async def list_quote_requests(
     status_filter: Optional[QuoteRequestStatus] = Query(None, alias="status", description="Filter by status"),
     configurator_type: Optional[ConfiguratorType] = Query(None, description="Filter by configurator_extra type"),
-    name: Optional[str] = Query(None, description="Filter by customer name (partial)"),
-    email: Optional[str] = Query(None, description="Filter by email (partial)"),
-    phone: Optional[str] = Query(None, description="Filter by phone (partial)"),
-    request_number: Optional[str] = Query(None, description="Filter by request number (partial)"),
+    name: Optional[str] = Query(None, max_length=200, description="Filter by customer name (partial)"),
+    email: Optional[str] = Query(None, max_length=255, description="Filter by email (partial)"),
+    phone: Optional[str] = Query(None, max_length=100, description="Filter by phone (partial)"),
+    request_number: Optional[str] = Query(None, max_length=50, description="Filter by request number (partial)"),
     is_urgent: Optional[bool] = Query(None, description="Filter by urgency flag"),
     created_from: Optional[datetime] = Query(None, description="Filter created on or after this timestamp"),
     created_to: Optional[datetime] = Query(None, description="Filter created on or before this timestamp"),
-    search: Optional[str] = Query(None, description="Search text in number, name, email, phone"),
+    search: Optional[str] = Query(None, max_length=200, description="Search text in number, name, email, phone"),
     sort_by: QuoteRequestSortBy = Query(
         QuoteRequestSortBy.CREATED_AT,
         description="Field to sort by (created_at, updated_at, total_price, request_number, status)",
@@ -124,14 +124,17 @@ async def list_quote_requests(
 async def get_quote_request_by_number(
     request: Request,
     request_number: str,
-    token: Optional[str] = Query(None, description="Secret tracking token for public order viewing"),
+    token: Optional[str] = Query(None, max_length=256, description="Secret tracking token for public order viewing"),
     service: QuoteRequestService = Depends(get_quote_request_service),
     admin: Optional[UserDTO] = Depends(get_optional_admin),
 ):
-    """Get quote request details by business request number (public with tracking token or admin)."""
+    """Get quote request details by business request number (public with X-Tracking-Token header or query token, or admin)."""
+    effective_token = request.headers.get("X-Tracking-Token") or token
+    if effective_token is not None:
+        effective_token = effective_token.strip()[:256] or None
     return await service.get_by_request_number(
         request_number=request_number,
-        token=token,
+        token=effective_token,
         is_admin=bool(admin is not None),
     )
 

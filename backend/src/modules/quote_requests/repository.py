@@ -22,6 +22,10 @@ from src.modules.quote_requests.models_dto import (
 )
 
 
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 class QuoteRequestRepository(BaseRepository):
 
     def __init__(self, session: AsyncSession):
@@ -114,13 +118,13 @@ class QuoteRequestRepository(BaseRepository):
         if configurator_type is not None:
             stmt = stmt.where(QuoteRequest.configurator_type == configurator_type)
         if name:
-            stmt = stmt.where(QuoteRequest.name.ilike(f"%{name}%"))
+            stmt = stmt.where(QuoteRequest.name.ilike(f"%{_escape_like(name)}%", escape="\\"))
         if email:
-            stmt = stmt.where(QuoteRequest.email.ilike(f"%{email}%"))
+            stmt = stmt.where(QuoteRequest.email.ilike(f"%{_escape_like(email)}%", escape="\\"))
         if phone:
-            stmt = stmt.where(QuoteRequest.phone.ilike(f"%{phone}%"))
+            stmt = stmt.where(QuoteRequest.phone.ilike(f"%{_escape_like(phone)}%", escape="\\"))
         if request_number:
-            stmt = stmt.where(QuoteRequest.request_number.ilike(f"%{request_number}%"))
+            stmt = stmt.where(QuoteRequest.request_number.ilike(f"%{_escape_like(request_number)}%", escape="\\"))
         if is_urgent is not None:
             stmt = stmt.where(QuoteRequest.is_urgent == is_urgent)
         if created_from is not None:
@@ -129,13 +133,13 @@ class QuoteRequestRepository(BaseRepository):
             stmt = stmt.where(QuoteRequest.created_at <= created_to)
 
         if search:
-            search_pattern = f"%{search}%"
+            search_pattern = f"%{_escape_like(search)}%"
             stmt = stmt.where(
                 or_(
-                    QuoteRequest.request_number.ilike(search_pattern),
-                    QuoteRequest.name.ilike(search_pattern),
-                    QuoteRequest.email.ilike(search_pattern),
-                    QuoteRequest.phone.ilike(search_pattern),
+                    QuoteRequest.request_number.ilike(search_pattern, escape="\\"),
+                    QuoteRequest.name.ilike(search_pattern, escape="\\"),
+                    QuoteRequest.email.ilike(search_pattern, escape="\\"),
+                    QuoteRequest.phone.ilike(search_pattern, escape="\\"),
                 )
             )
 
@@ -180,13 +184,13 @@ class QuoteRequestRepository(BaseRepository):
         if configurator_type is not None:
             stmt = stmt.where(QuoteRequest.configurator_type == configurator_type)
         if name:
-            stmt = stmt.where(QuoteRequest.name.ilike(f"%{name}%"))
+            stmt = stmt.where(QuoteRequest.name.ilike(f"%{_escape_like(name)}%", escape="\\"))
         if email:
-            stmt = stmt.where(QuoteRequest.email.ilike(f"%{email}%"))
+            stmt = stmt.where(QuoteRequest.email.ilike(f"%{_escape_like(email)}%", escape="\\"))
         if phone:
-            stmt = stmt.where(QuoteRequest.phone.ilike(f"%{phone}%"))
+            stmt = stmt.where(QuoteRequest.phone.ilike(f"%{_escape_like(phone)}%", escape="\\"))
         if request_number:
-            stmt = stmt.where(QuoteRequest.request_number.ilike(f"%{request_number}%"))
+            stmt = stmt.where(QuoteRequest.request_number.ilike(f"%{_escape_like(request_number)}%", escape="\\"))
         if is_urgent is not None:
             stmt = stmt.where(QuoteRequest.is_urgent == is_urgent)
         if created_from is not None:
@@ -195,13 +199,13 @@ class QuoteRequestRepository(BaseRepository):
             stmt = stmt.where(QuoteRequest.created_at <= created_to)
 
         if search:
-            search_pattern = f"%{search}%"
+            search_pattern = f"%{_escape_like(search)}%"
             stmt = stmt.where(
                 or_(
-                    QuoteRequest.request_number.ilike(search_pattern),
-                    QuoteRequest.name.ilike(search_pattern),
-                    QuoteRequest.email.ilike(search_pattern),
-                    QuoteRequest.phone.ilike(search_pattern),
+                    QuoteRequest.request_number.ilike(search_pattern, escape="\\"),
+                    QuoteRequest.name.ilike(search_pattern, escape="\\"),
+                    QuoteRequest.email.ilike(search_pattern, escape="\\"),
+                    QuoteRequest.phone.ilike(search_pattern, escape="\\"),
                 )
             )
 

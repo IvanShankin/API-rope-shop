@@ -869,10 +869,13 @@ class QuoteRequestService:
     ) -> QuoteRequestResponseDTO:
         item = await self.quote_repo.get_by_request_number(request_number, include_relations=True)
         if not item:
-            raise QuoteRequestNotFound(f"QuoteRequest with request_number '{request_number}' not found.")
+            raise QuoteRequestNotFound("QuoteRequest not found.")
         if not is_admin:
             if not token or not secrets.compare_digest(str(item.tracking_token), str(token)):
-                raise QuoteRequestAccessDenied("Invalid or missing tracking token for this order.")
+                # Uniform 404 prevents enumerating valid request numbers.
+                raise QuoteRequestNotFound("QuoteRequest not found.")
+            dto = self._to_response_dto(item)
+            return dto.model_copy(update={"tracking_token": None, "tracking_url": None})
         return self._to_response_dto(item)
 
     async def list_quote_requests(

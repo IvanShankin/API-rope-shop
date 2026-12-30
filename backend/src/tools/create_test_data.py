@@ -2142,6 +2142,8 @@ async def fill_data(conf: Config):
 
 async def main():
     conf = Config()
+    if conf.env.mode.upper() in ("PROD", "PRODUCTION"):
+        raise RuntimeError("Refusing to wipe and seed test data in PROD mode.")
     await clear_database(conf)
     await fill_data(conf)
 

@@ -91,20 +91,13 @@ async def _create_admin_if_not_exists(
     existing_user = (await session.execute(stmt_conflicting)).scalar_one_or_none()
 
     if existing_user is not None:
-        logger.info(
-            f"User with matching credentials found (id={existing_user.id}, username='{existing_user.username}'). "
-            "Promoting to ADMIN without deleting account..."
+        logger.error(
+            "Admin initialization aborted: existing non-admin user (id=%s) conflicts with "
+            "ADMIN_EMAIL or ADMIN_USERNAME. Refusing automatic privilege escalation.",
+            existing_user.id,
         )
-        existing_user.role = UserRole.ADMIN
-        existing_user.account_type = AccountType.OFFICIAL
-        try:
-            await session.commit()
-            await session.refresh(existing_user)
-            return existing_user
-        except IntegrityError:
-            await session.rollback()
-            stmt_admin = select(User).where(User.role == UserRole.ADMIN).limit(1)
-            return (await session.execute(stmt_admin)).scalar_one_or_none()
+        await session.commit()
+        return None
 
     # 3. Создаём нового администратора
     if not admin_config.password:

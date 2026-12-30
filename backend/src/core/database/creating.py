@@ -1,13 +1,23 @@
 import logging
+import re
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy import text
 
 from src.core.config import Config
 from src.core.database.database import Base
 
+_VALID_DB_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
+
+
+def _validate_db_name(db_name: str) -> str:
+    if not _VALID_DB_NAME_RE.match(db_name):
+        raise ValueError(f"Invalid PostgreSQL database identifier: {db_name!r}")
+    return db_name
+
 
 async def create_database(conf: Config):
     """Создает базу данных и все таблицы в ней (если существует, то ничего не произойдёт) """
+    db_name = _validate_db_name(conf.env.db_name)
     # Сначала подключаемся к серверу PostgreSQL без указания конкретной базы
     engine = create_async_engine(conf.db_connection.postgres_server_url, isolation_level="AUTOCOMMIT")
 
@@ -15,16 +25,17 @@ async def create_database(conf: Config):
         # Проверяем существование базы данных и создаем если ее нет
         async with engine.connect() as conn:
             result = await conn.execute(
-                text(f"SELECT 1 FROM pg_database WHERE datname = '{conf.env.db_name}'")
+                text("SELECT 1 FROM pg_database WHERE datname = :db_name"),
+                {"db_name": db_name},
             )
             database_exists = result.scalar() == 1
 
             if not database_exists: # если БД нет
-                logging.info(f"Creating _database {conf.env.db_name}...")
-                await conn.execute(text(f"CREATE DATABASE {conf.env.db_name}"))
-                logging.info(f"Database {conf.env.db_name} created successfully")
+                logging.info(f"Creating _database {db_name}...")
+                await conn.execute(text(f'CREATE DATABASE "{db_name}"'))
+                logging.info(f"Database {db_name} created successfully")
             else:
-                logging.info(f"Database {conf.env.db_name} already exists")
+                logging.info(f"Database {db_name} already exists")
     except Exception as e:
         logging.exception(f"Error checking/creating _database: {e}")
         raise e

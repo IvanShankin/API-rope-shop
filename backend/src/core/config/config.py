@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 from typing import List, Optional
-from urllib.parse import urlparse
+from urllib.parse import quote_plus, urlparse
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, AsyncEngine
@@ -19,7 +19,7 @@ class Config:
         self.paths: PathsConfig = PathsConfig.build(postscript_for_paths)
         self.tokens: TokensConfig = TokensConfig.build()
         self.allowed_extensions: AllowedExtensions = AllowedExtensions.build()
-        self.cors: CorsConfig = CorsConfig.build()
+        self.cors: CorsConfig = CorsConfig.build(self.env)
         self.admin: AdminConfig = AdminConfig.build(self.env)
         self.email: EmailConfig = EmailConfig.build()
         self.telegram: TelegramConfig = TelegramConfig.build()
@@ -47,6 +47,14 @@ _INSECURE_SECRET_KEYS = frozenset({
 _MIN_PROD_SECRET_KEY_LENGTH = 32
 
 
+_INSECURE_TURNSTILE_KEYS = frozenset({
+    "turnstile_secret_key",
+    "your_turnstile_secret_key",
+    "your_turnstile_secret_key_here",
+    "changeme",
+})
+
+
 class EnvConfig(BaseModel):
     secret_key: str
 
@@ -58,6 +66,7 @@ class EnvConfig(BaseModel):
 
     redis_host: str
     redis_port: int
+    redis_password: str = ""
     redis_url: str
 
     google_client_id: str
@@ -68,8 +77,13 @@ class EnvConfig(BaseModel):
     @classmethod
     def build(cls) -> "EnvConfig":
 
-        redis_host = os.environ.get('REDIS_HOST', 'localhost')
+        redis_host = os.environ.get('REDIS_HOST', 'localhost').strip()
         redis_port = int(os.environ.get('REDIS_PORT', 6379))
+        redis_password = os.environ.get('REDIS_PASSWORD', '').strip()
+        if redis_password:
+            redis_url = f"redis://:{quote_plus(redis_password)}@{redis_host}:{redis_port}"
+        else:
+            redis_url = f"redis://{redis_host}:{redis_port}"
         mode = os.environ['MODE'].strip()
         secret_key = os.environ['SECRET_KEY'].strip()
 
@@ -91,7 +105,8 @@ class EnvConfig(BaseModel):
 
             redis_host=redis_host,
             redis_port=redis_port,
-            redis_url=f"redis://{redis_host}:{redis_port}",
+            redis_password=redis_password,
+            redis_url=redis_url,
 
             google_client_id=os.environ['GOOGLE_CLIENT_ID'],
             google_client_secret=os.environ['GOOGLE_CLIENT_SECRET'],
@@ -113,7 +128,9 @@ class DbConnectionConfig(BaseModel):
 
     @classmethod
     def build(cls, conf_env: EnvConfig) -> "DbConnectionConfig":
-        sql_db_url = f'postgresql+asyncpg://{conf_env.db_user}:{conf_env.db_password}@{conf_env.db_host}:{conf_env.db_port}/{conf_env.db_name}'
+        db_user = quote_plus(conf_env.db_user)
+        db_password = quote_plus(conf_env.db_password)
+        sql_db_url = f'postgresql+asyncpg://{db_user}:{db_password}@{conf_env.db_host}:{conf_env.db_port}/{conf_env.db_name}'
         engine = create_async_engine(
             sql_db_url,
             pool_pre_ping=True,
@@ -124,7 +141,7 @@ class DbConnectionConfig(BaseModel):
         )
 
         return cls(
-            postgres_server_url=f'postgresql+asyncpg://{conf_env.db_user}:{conf_env.db_password}@{conf_env.db_host}:{conf_env.db_port}/postgres',
+            postgres_server_url=f'postgresql+asyncpg://{db_user}:{db_password}@{conf_env.db_host}:{conf_env.db_port}/postgres',
             sql_db_url=sql_db_url,
             engine=engine,
             session_local=sessionmaker(
@@ -225,21 +242,27 @@ class CorsConfig(BaseModel):
     expose_headers: List[str] = ["*"]
 
     @classmethod
-    def build(cls) -> "CorsConfig":
-        default_origins = [
-            "http://localhost",
-            "http://localhost:3000",
-            "http://localhost:5173",
-            "http://localhost:8080",
-            "http://localhost:4200",
-            "http://localhost:5500",
-            "http://127.0.0.1",
-            "http://127.0.0.1:3000",
-            "http://127.0.0.1:5173",
-            "http://127.0.0.1:8080",
-            "http://127.0.0.1:4200",
-            "http://127.0.0.1:5500",
-        ]
+    def build(cls, conf_env: Optional[EnvConfig] = None) -> "CorsConfig":
+        env_mode = (conf_env.mode if conf_env else os.getenv("MODE", "")).upper()
+        is_prod = env_mode in ("PROD", "PRODUCTION")
+        default_origins = (
+            []
+            if is_prod
+            else [
+                "http://localhost",
+                "http://localhost:3000",
+                "http://localhost:5173",
+                "http://localhost:8080",
+                "http://localhost:4200",
+                "http://localhost:5500",
+                "http://127.0.0.1",
+                "http://127.0.0.1:3000",
+                "http://127.0.0.1:5173",
+                "http://127.0.0.1:8080",
+                "http://127.0.0.1:4200",
+                "http://127.0.0.1:5500",
+            ]
+        )
 
         env_origins = os.getenv("CORS_ORIGINS")
         origins = (
@@ -248,10 +271,11 @@ class CorsConfig(BaseModel):
             else default_origins
         )
 
-        origin_regex = os.getenv(
-            "CORS_ORIGIN_REGEX",
-            r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
-        )
+        raw_regex = os.getenv("CORS_ORIGIN_REGEX")
+        if raw_regex is not None:
+            origin_regex = raw_regex.strip() or None
+        else:
+            origin_regex = None if is_prod else r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
 
         return cls(
             allow_origins=origins,
@@ -535,9 +559,12 @@ class AuthSecurityConfig(BaseModel):
         env_mode = (conf_env.mode if conf_env else os.getenv("MODE", "")).upper()
         is_prod = env_mode in ("PROD", "PRODUCTION")
         turnstile_secret_key = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
-        if is_prod and not turnstile_secret_key:
+        if is_prod and (
+            not turnstile_secret_key
+            or turnstile_secret_key.lower() in _INSECURE_TURNSTILE_KEYS
+        ):
             raise ValueError(
-                "TURNSTILE_SECRET_KEY environment variable must be set in production mode and cannot be empty."
+                "TURNSTILE_SECRET_KEY environment variable must be set to a real key in production mode."
             )
 
         frontend_url = (os.getenv("FRONTEND_URL") or os.getenv("SITE_URL") or "").strip().rstrip("/") or None

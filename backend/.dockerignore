@@ -10,3 +10,12 @@ __pycache__/
 *.env
 media/
 media_tests/
+tests/
+*.log
+*.sql
+*.dump
+*.pem
+*.key
+ADMIN_CREDENTIALS.txt
+.github/
+*.md

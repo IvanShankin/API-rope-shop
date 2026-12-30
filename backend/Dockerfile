@@ -23,13 +23,16 @@ COPY . .
 # --- 3. Финальный этап для продакшена (последний = выбирается по умолчанию) ---
 FROM base AS prod
 
-RUN useradd --create-home --shell /bin/bash appuser
+RUN useradd --create-home --shell /usr/sbin/nologin appuser
 
-COPY --chown=appuser:appuser alembic.ini .
-COPY --chown=appuser:appuser src ./src
-COPY --chown=appuser:appuser locales ./locales
+COPY --chown=root:appuser alembic.ini .
+COPY --chown=root:appuser src ./src
+COPY --chown=root:appuser locales ./locales
 
-# Нужны права на /app, чтобы PathsConfig.build() мог создать /app/media
-RUN mkdir -p /app/media && chown appuser:appuser /app /app/media
+# Writable only for uploaded/generated media; code stays read-only to appuser
+RUN mkdir -p /app/media && chown appuser:appuser /app/media && chmod 755 /app
 
 USER appuser
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8018/settings/public', timeout=3)" || exit 1

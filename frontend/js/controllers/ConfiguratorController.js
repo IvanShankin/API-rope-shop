@@ -3,8 +3,13 @@ import { BaseController } from './BaseController.js';
 import { ConfiguratorModel } from '../models/ConfiguratorModel.js';
 import { ConfiguratorView } from '../views/configurator/ConfiguratorView.js';
 import { configuratorApi } from '../api/configuratorApi.js';
+import { cartApi } from '../api/cartApi.js';
 import { quoteApi } from '../api/quoteApi.js';
 import { QuoteCalculator, submitErrorMessage } from '../api/quoteCalculator.js';
+import { NotificationView } from '../views/common/NotificationView.js';
+import { apiLocale } from '../i18n/locale.js';
+import { translate as t } from '../i18n/translate.js';
+import { withLang } from '../utils/shopFormatters.js';
 import { createLogger } from '../utils/logger.js';
 
 const log = createLogger('ConfiguratorController');
@@ -54,6 +59,44 @@ export class ConfiguratorController extends BaseController {
       this.model.setCustomerInfo(customer);
       await this.submitOrder();
     });
+    this.view.onEvent('onAddToCart', () => this.addToCart());
+  }
+
+  async addToCart() {
+    if (this.addingToCart || this.submitting) return;
+    let payload;
+    try {
+      payload = this.model.toCartItemPayload();
+    } catch (error) {
+      NotificationView.bar({
+        type: 'error',
+        title: t('Не удалось добавить в корзину'),
+        message: t(error.message || 'Проверьте параметры конфигурации.'),
+      });
+      return;
+    }
+    this.addingToCart = true;
+    this.view.setCartLoading(true);
+    try {
+      await cartApi.addItem(payload, { locale: apiLocale() });
+      const product = this.model.getCurrentProduct();
+      NotificationView.bar({
+        type: 'success',
+        title: t('Добавлено в корзину'),
+        message: product?.name || '',
+        link: { href: withLang('/cart/'), label: t('Перейти в корзину') },
+      });
+    } catch (error) {
+      log.error('Failed to add rope configuration to cart', error);
+      NotificationView.bar({
+        type: 'error',
+        title: t('Не удалось добавить в корзину'),
+        message: t(error?.message || 'Проверьте соединение и попробуйте ещё раз.'),
+      });
+    } finally {
+      this.addingToCart = false;
+      this.view.setCartLoading(false);
+    }
   }
 
   async loadData() {

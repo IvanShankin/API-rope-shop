@@ -8,6 +8,8 @@ export class CustomerAccountModel {
     this.orders = [];
     this.ordersError = null;
     this.ordersLoading = false;
+    this.orderDetailLoading = false;
+    this.orderDetailError = null;
     this.tab = 'orders';
     this.orderFilter = 'all';
     this.selectedOrderNumber = null;
@@ -69,7 +71,7 @@ export class CustomerAccountModel {
   getStats() {
     return {
       total: this.orders.length,
-      unpaid: this.orders.filter((o) => o.payment_status !== 'paid').length,
+      unpaid: this.orders.filter((o) => o.payment_status !== 'paid' && o.status !== 'cancelled').length,
       shipped: this.orders.filter((o) =>
         o.status === 'shipped' || o.status === 'completed',
       ).length,
@@ -78,7 +80,7 @@ export class CustomerAccountModel {
 
   getFilteredOrders() {
     if (this.orderFilter === 'unpaid') {
-      return this.orders.filter((o) => o.payment_status !== 'paid');
+      return this.orders.filter((o) => o.payment_status !== 'paid' && o.status !== 'cancelled');
     }
     if (this.orderFilter === 'in_progress') {
       return this.orders.filter((o) =>
@@ -100,6 +102,10 @@ export class CustomerAccountModel {
 
   findOrder(orderNumber) {
     return this.orders.find((o) => o.order_number === orderNumber) || null;
+  }
+
+  findOrderById(id) {
+    return this.orders.find((o) => String(o.id) === String(id)) || null;
   }
 
   buildProfilePayload(formData) {

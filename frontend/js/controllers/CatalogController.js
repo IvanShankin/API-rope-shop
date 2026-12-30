@@ -3,6 +3,11 @@ import { BaseController } from './BaseController.js';
 import { CatalogModel } from '../models/CatalogModel.js';
 import { CatalogView } from '../views/catalog/CatalogView.js';
 import { productsApi } from '../api/productsApi.js';
+import { cartApi } from '../api/cartApi.js';
+import { NotificationView } from '../views/common/NotificationView.js';
+import { apiLocale } from '../i18n/locale.js';
+import { translate as t } from '../i18n/translate.js';
+import { withLang } from '../utils/shopFormatters.js';
 
 export class CatalogController extends BaseController {
   constructor() {
@@ -23,6 +28,8 @@ export class CatalogController extends BaseController {
     this.model.on('filter:changed', render);
     this.view.initControls(() => this.loadCatalog());
     if (!this.view.groupsPage) {
+      this.onAddToCartClick = (event) => this.handleAddToCart(event);
+      this.view.container.addEventListener('click', this.onAddToCartClick);
       this.readFilters();
       this.view.onFilterChange = values => {
         this.model.setFilters(values);
@@ -90,7 +97,47 @@ export class CatalogController extends BaseController {
     });
   }
 
+  async handleAddToCart(event) {
+    const btn = event.target.closest('[data-add-to-cart]');
+    if (!btn || btn.disabled) return;
+    const productId = Number(btn.dataset.productId);
+    const variantId = Number(btn.dataset.variantId);
+    if (!productId || !variantId) return;
+    const lengthM = btn.dataset.lengthM ? Number(btn.dataset.lengthM) : undefined;
+    const payload = {
+      item_type: 'catalog',
+      product_id: productId,
+      variant_id: variantId,
+      quantity: 1,
+      ...(lengthM > 0 ? { length_m: lengthM } : {}),
+    };
+    const prevText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = t('Добавляем…');
+    try {
+      await cartApi.addItem(payload, { locale: apiLocale() });
+      NotificationView.bar({
+        type: 'success',
+        title: t('Добавлено в корзину'),
+        message: btn.dataset.productName || '',
+        link: { href: withLang('/cart/'), label: t('Перейти в корзину') },
+      });
+    } catch (err) {
+      NotificationView.bar({
+        type: 'error',
+        title: t('Не удалось добавить в корзину'),
+        message: t(err?.message || 'Проверьте соединение и попробуйте ещё раз.'),
+      });
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevText;
+    }
+  }
+
   destroy() {
+    if (this.onAddToCartClick) {
+      this.view.container?.removeEventListener('click', this.onAddToCartClick);
+    }
     window.removeEventListener('popstate', this.onPopState);
     super.destroy();
   }

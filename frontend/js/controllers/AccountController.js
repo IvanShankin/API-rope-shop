@@ -10,6 +10,8 @@ import { createLogger } from '../utils/logger.js';
 
 const log = createLogger('AccountController');
 
+const mHasOrders = (model) => Array.isArray(model?.orders) && model.orders.length > 0;
+
 export class AccountController extends BaseController {
   constructor() {
     super();
@@ -46,7 +48,57 @@ export class AccountController extends BaseController {
       this.model.setUser(freshUser);
     }
     await this.loadOrders();
+    const orderParam = new URLSearchParams(window.location.search).get('order');
+    if (orderParam) {
+      const target = mHasOrders(this.model)
+        ? (this.model.findOrderById(orderParam) || this.model.findOrder(orderParam))
+        : null;
+      if (target) {
+        this.model.setTab('orders');
+        this.model.selectedOrderNumber = target.order_number;
+        await this.ensureOrderDetails(target);
+      } else if (customerAuthApi.isBackendSession()) {
+        await this.fetchOrderById(orderParam);
+      }
+    }
     this.render();
+  }
+
+  async ensureOrderDetails(order) {
+    if (!order || !customerAuthApi.isBackendSession() || order.detailsLoaded || !order.id) return;
+    this.model.orderDetailLoading = true;
+    this.model.orderDetailError = null;
+    this.render();
+    try {
+      const detailed = await customerAuthApi.getOrder(order.id);
+      if (detailed) {
+        this.model.replaceOrder(detailed);
+        this.model.selectedOrderNumber = detailed.order_number;
+      }
+    } catch (err) {
+      log.error('Failed to load order detail', err);
+      this.model.orderDetailError = t(err.message || 'Не удалось загрузить детали заказа. Попробуйте ещё раз.');
+    } finally {
+      this.model.orderDetailLoading = false;
+    }
+  }
+
+  async fetchOrderById(orderId) {
+    this.model.setTab('orders');
+    this.model.orderDetailLoading = true;
+    this.model.orderDetailError = null;
+    this.render();
+    try {
+      const detailed = await customerAuthApi.getOrder(orderId);
+      if (detailed) {
+        this.model.setOrders([detailed, ...this.model.orders.filter((o) => o.order_number !== detailed.order_number)]);
+        this.model.selectedOrderNumber = detailed.order_number;
+      }
+    } catch (err) {
+      log.warn('Requested order query param not found', err);
+    } finally {
+      this.model.orderDetailLoading = false;
+    }
   }
 
   async loadOrders() {
@@ -167,15 +219,32 @@ export class AccountController extends BaseController {
     });
 
     this.root.querySelectorAll('[data-order-open]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        m.selectedOrderNumber = btn.dataset.orderOpen;
+      btn.addEventListener('click', async () => {
+        const orderNumber = btn.dataset.orderOpen;
+        const order = m.findOrder(orderNumber);
+        m.selectedOrderNumber = orderNumber;
+        m.orderDetailError = null;
         this.render();
         window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (order) {
+          await this.ensureOrderDetails(order);
+          this.render();
+        }
       });
+    });
+
+    this.root.querySelector('[data-retry-order-detail]')?.addEventListener('click', async (event) => {
+      const order = m.findOrder(event.currentTarget.dataset.retryOrderDetail);
+      if (order) {
+        await this.ensureOrderDetails(order);
+        this.render();
+      }
     });
 
     this.root.querySelector('[data-order-back]')?.addEventListener('click', () => {
       m.selectedOrderNumber = null;
+      m.orderDetailError = null;
+      m.orderDetailLoading = false;
       this.render();
     });
 
@@ -240,6 +309,8 @@ export class AccountController extends BaseController {
 
     this.root.querySelector('[data-confirm-pay]')?.addEventListener('click', async (event) => {
       const orderNumber = event.currentTarget.dataset.confirmPay;
+      const existing = m.findOrder(orderNumber);
+      if (existing?.is_backend) return;
       m.paymentBusy = true;
       m.paymentError = null;
       this.render();

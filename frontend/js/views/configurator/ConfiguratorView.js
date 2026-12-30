@@ -58,6 +58,18 @@ export class ConfiguratorView extends BaseView {
       this.priceRetry.textContent = 'Обновить цену';
       this.priceRetry.addEventListener('click', () => this.callbacks.onPriceRetry?.());
       this.$('.summary').prepend(this.priceMessage, this.priceRetry);
+      const submitBtn = this.$('button[type="submit"]');
+      if (submitBtn) {
+        this.addToCartBtn = document.createElement('button');
+        this.addToCartBtn.type = 'button';
+        this.addToCartBtn.className = 'summary__button button button--dark';
+        this.addToCartBtn.style.marginBottom = '10px';
+        this.addToCartBtn.dataset.cfgAddCart = '';
+        this.addToCartBtn.textContent = t('Добавить в корзину');
+        this.addToCartBtn.disabled = true;
+        this.addToCartBtn.addEventListener('click', () => this.callbacks.onAddToCart?.());
+        submitBtn.before(this.addToCartBtn);
+      }
     }
   }
 
@@ -382,6 +394,14 @@ export class ConfiguratorView extends BaseView {
     }
   }
 
+  setCartLoading(isLoading) {
+    this.isAddingToCart = Boolean(isLoading);
+    if (this.addToCartBtn) {
+      this.addToCartBtn.disabled = this.isAddingToCart || this.isSubmitting || !this.selectionValid || this.dataStatus !== 'ready';
+      this.addToCartBtn.textContent = this.isAddingToCart ? t('Добавляем…') : t('Добавить в корзину');
+    }
+  }
+
   setSubmitLoading(isLoading) {
     this.isSubmitting = isLoading;
     this.form?.querySelectorAll('fieldset').forEach(fieldset => { fieldset.disabled = isLoading || Boolean(this.submitted); });
@@ -389,6 +409,9 @@ export class ConfiguratorView extends BaseView {
     if (btn) {
       btn.disabled = isLoading || !this.selectionValid || this.dataStatus !== 'ready' || this.submitted;
       btn.textContent = this.submitted ? 'Заявка отправлена' : isLoading ? 'Отправка заявки...' : 'Отправить на проверку';
+    }
+    if (this.addToCartBtn) {
+      this.addToCartBtn.disabled = Boolean(this.isAddingToCart) || isLoading || !this.selectionValid || this.dataStatus !== 'ready';
     }
   }
 

@@ -1,12 +1,15 @@
 import { loadErrorMessage } from '../ui/load-state.js';
 import { configuratorApi } from '../api/configuratorApi.js';
+import { cartApi } from '../api/cartApi.js';
 import { quoteApi } from '../api/quoteApi.js';
 import { QuoteCalculator, submitErrorMessage } from '../api/quoteCalculator.js';
 import { ServiceConfiguratorModel } from '../models/ServiceConfiguratorModel.js';
 import { ServiceConfiguratorView } from '../views/configurator/ServiceConfiguratorView.js';
 import { NotificationView } from '../views/common/NotificationView.js';
 import { trackingPath } from '../utils/tracking.js';
+import { apiLocale } from '../i18n/locale.js';
 import { translate as t } from '../i18n/translate.js';
+import { withLang } from '../utils/shopFormatters.js';
 import { createLogger } from '../utils/logger.js';
 
 const log = createLogger('ServicesController');
@@ -26,7 +29,7 @@ class ServiceController {
     this.view.bind({ change: (name, value) => {
       if (this.busy || this.sent) return;
       this.model.set(name, value); this.update();
-    }, submit: customer => this.submit(customer), retry: () => this.load(),
+    }, submit: customer => this.submit(customer), addToCart: () => this.addToCart(), retry: () => this.load(),
     priceRetry: () => this.calculator.retry(this.model.calcPayload()) });
   }
   render() { this.view.render(this.model.summary()); }
@@ -57,6 +60,41 @@ class ServiceController {
     }
     finally { this.loading = false; }
   }
+  async addToCart() {
+    if (this.cartBusy || this.busy || this.loading || this.destroyed) return;
+    let payload;
+    try {
+      payload = this.model.toCartItemPayload();
+    } catch (error) {
+      NotificationView.bar({
+        type: 'error',
+        title: t('Не удалось добавить в корзину'),
+        message: t(error.message || 'Проверьте параметры услуги.'),
+      });
+      return;
+    }
+    this.cartBusy = true;
+    this.view.setCartBusy(true);
+    try {
+      await cartApi.addItem(payload, { locale: apiLocale() });
+      NotificationView.bar({
+        type: 'success',
+        title: t('Добавлено в корзину'),
+        link: { href: withLang('/cart/'), label: t('Перейти в корзину') },
+      });
+    } catch (error) {
+      log.error('Failed to add service item to cart', error);
+      NotificationView.bar({
+        type: 'error',
+        title: t('Не удалось добавить в корзину'),
+        message: t(error?.message || 'Проверьте соединение и попробуйте ещё раз.'),
+      });
+    } finally {
+      this.cartBusy = false;
+      this.view.setCartBusy(false);
+    }
+  }
+
   async submit(customer) {
     if (this.busy || this.sent || this.loading || this.destroyed) return;
     this.busy = true;

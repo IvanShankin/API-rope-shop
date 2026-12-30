@@ -18,11 +18,15 @@ function renderCartItem(item) {
   const kindLabel = KIND_LABELS[item.kind] || KIND_LABELS.rope;
   const qty = Math.max(1, Number(item.quantity) || 1);
   const unitPrice = Number(item.unit_price_eur) || 0;
-  const lineTotal = unitPrice * qty;
-  const lineWeight = Math.max(0, Number(item.weight_g) || 0) * qty;
-  const kickerParts = [t(kindLabel), lineWeight > 0 ? formatWeight(lineWeight) : t('Ваш канат')];
+  const lineTotal = item.total_eur != null ? Number(item.total_eur) : unitPrice * qty;
+  const lineWeight = Math.max(0, Number(item.weight_g) || 0);
+  const weightDisplay = item.total_eur != null ? lineWeight : lineWeight * qty;
+  const kickerParts = [t(kindLabel), weightDisplay > 0 ? formatWeight(weightDisplay) : t('Ваш канат')];
   const specsLine = Array.isArray(item.details) && item.details.length
     ? item.details.map((d) => `${t(d.label)}: ${d.value}`).join(' · ')
+    : '';
+  const extrasLine = Array.isArray(item.extras) && item.extras.length
+    ? item.extras.map((ex) => `${escapeHtml(ex.name ?? ex.name_snapshot ?? '')} × ${Math.max(1, Number(ex.quantity) || 1)} (${formatEur(ex.total_eur)})`).join(' · ')
     : '';
 
   return `
@@ -34,6 +38,8 @@ function renderCartItem(item) {
 
       <h2 class="cart-item__title">${escapeHtml(item.title)}</h2>
       ${specsLine ? `<p class="cart-item__specs">${escapeHtml(specsLine)}</p>` : ''}
+      ${extrasLine ? `<p class="cart-item__specs">${escapeHtml(t('Доп. опции'))}: ${extrasLine}</p>` : ''}
+      ${item.is_available === false ? `<p class="auth-alert auth-alert--error" role="alert">${escapeHtml(item.unavailable_reason || t('Позиция недоступна для заказа.'))}</p>` : ''}
 
       <div class="cart-item__bottom">
         <div class="cart-qty" role="group" aria-label="${escapeHtml(t('Количество'))}">
@@ -134,9 +140,9 @@ function renderSummary(model) {
         <span>${escapeHtml(t('К оплате'))}</span>
         <strong>${formatEur(total)}</strong>
       </div>
-      <p class="cart-summary__vat">${escapeHtml(t('Включая НДС 19%'))}: ${formatEur(vat)}</p>
+      <p class="cart-summary__vat">${escapeHtml(t('В т.ч. MwSt.'))} (${model.getVatRate ? model.getVatRate() : 19}%): ${formatEur(vat)}</p>
 
-      <button type="button" class="shop-btn shop-btn--primary cart-summary__cta" data-cart-checkout>
+      <button type="button" class="shop-btn shop-btn--primary cart-summary__cta" data-cart-checkout ${model.hasUnavailableItems ? 'disabled' : ''}>
         ${escapeHtml(t('Оформить заказ'))}
       </button>
 
@@ -145,7 +151,7 @@ function renderSummary(model) {
   `;
 }
 
-function renderEmptyState() {
+function renderEmptyState(model) {
   return `
     <div class="cart-empty">
       <h2 class="cart-empty__title">${escapeHtml(t('Корзина пуста'))}</h2>
@@ -154,56 +160,140 @@ function renderEmptyState() {
         <a class="shop-btn shop-btn--primary" href="${withLang('/configurator/')}">${escapeHtml(t('Конфигуратор'))}</a>
         <a class="shop-btn shop-btn--ghost" href="${withLang('/catalog/')}">${escapeHtml(t('Каталог'))}</a>
       </div>
-      <button type="button" class="auth-link cart-empty__demo" data-cart-seed>${escapeHtml(t('Загрузить пример'))}</button>
+      ${model?.isBackendCart ? '' : `<button type="button" class="auth-link cart-empty__demo" data-cart-seed>${escapeHtml(t('Загрузить пример'))}</button>`}
     </div>
   `;
 }
 
-function renderCheckoutPreviewModal(model) {
+function renderCheckoutModal(model) {
   if (!model.checkoutModalOpen) return '';
   const user = model.user;
+  const isBackend = Boolean(model.isBackendCart && user && user.auth_source === 'backend');
   const recipient = user
     ? (user.account_type === 'b2b' && user.company?.company_name ? user.company.company_name : (user.full_name || user.email))
     : null;
-  const addressLine = user?.address
-    ? [user.address.street, user.address.postal_code, user.address.city].filter(Boolean).join(', ')
-    : '';
+  const address = user?.address || {};
+  const company = user?.company || {};
 
+  if (!isBackend) {
+    const addressLine = user?.address
+      ? [address.street, address.postal_code, address.city].filter(Boolean).join(', ')
+      : '';
+    return `
+      <div class="shop-modal" role="dialog" aria-modal="true" aria-labelledby="cart-checkout-title" data-cart-modal-backdrop>
+        <div class="shop-modal__card">
+          <div class="shop-modal__head">
+            <div>
+              <h2 class="shop-modal__title" id="cart-checkout-title">${escapeHtml(t('Оформление заказа'))}</h2>
+              <p class="account-panel__subtitle">${model.getTotalCount()} ${escapeHtml(t('поз.'))} · ${escapeHtml(getCountryLabel(model.countryCode))}</p>
+            </div>
+            <button type="button" class="shop-modal__close" data-cart-modal-close aria-label="${escapeHtml(t('Закрыть'))}">×</button>
+          </div>
+
+          <div class="cart-modal__section">
+            ${user ? `
+              <div><strong>${escapeHtml(recipient)}</strong></div>
+              <div>${escapeHtml(user.email || '')}</div>
+              ${addressLine ? `<div>${escapeHtml(addressLine)}</div>` : ''}
+            ` : `
+              <div><strong>${escapeHtml(t('Вы не авторизованы'))}</strong></div>
+              <div>${escapeHtml(t('Войдите в личный кабинет, чтобы оформить заказ.'))}</div>
+              <div><a class="auth-link" href="${withLang('/auth/?next=/cart/')}">${escapeHtml(t('Войти в аккаунт'))}</a></div>
+            `}
+          </div>
+
+          <div class="shop-modal__total">
+            <span>${escapeHtml(t('К оплате'))}</span>
+            <strong>${formatEur(model.getTotalEur())}</strong>
+          </div>
+
+          <div class="shop-modal__actions">
+            ${user ? '' : `<a class="shop-btn shop-btn--primary" href="${withLang('/auth/?next=/cart/')}">${escapeHtml(t('Войти в аккаунт'))}</a>`}
+            <button type="button" class="shop-btn shop-btn--ghost" data-cart-modal-close>${escapeHtml(t('Закрыть'))}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  const busy = Boolean(model.checkoutSubmitting);
   return `
     <div class="shop-modal" role="dialog" aria-modal="true" aria-labelledby="cart-checkout-title" data-cart-modal-backdrop>
       <div class="shop-modal__card">
         <div class="shop-modal__head">
           <div>
-            <h2 class="shop-modal__title" id="cart-checkout-title">${escapeHtml(t('Оформление заказа (макет)'))}</h2>
+            <h2 class="shop-modal__title" id="cart-checkout-title">${escapeHtml(t('Оформление заказа'))}</h2>
             <p class="account-panel__subtitle">${model.getTotalCount()} ${escapeHtml(t('поз.'))} · ${escapeHtml(getCountryLabel(model.countryCode))}</p>
           </div>
-          <button type="button" class="shop-modal__close" data-cart-modal-close aria-label="${escapeHtml(t('Закрыть'))}">×</button>
+          <button type="button" class="shop-modal__close" data-cart-modal-close aria-label="${escapeHtml(t('Закрыть'))}" ${busy ? 'disabled' : ''}>×</button>
         </div>
 
-        <div class="cart-modal__section">
-          ${user ? `
-            <div><strong>${escapeHtml(recipient)}</strong></div>
-            <div>${escapeHtml(user.email || '')}</div>
-            ${addressLine ? `<div>${escapeHtml(addressLine)}</div>` : ''}
-          ` : `
-            <div><strong>${escapeHtml(t('Вы не авторизованы'))}</strong></div>
-            <div>${escapeHtml(t('Оформление будет доступно с входом в личный кабинет или как гость.'))}</div>
-            <div><a class="auth-link" href="${withLang('/auth/?next=/cart/')}">${escapeHtml(t('Войти в аккаунт'))}</a></div>
-          `}
-        </div>
+        <form data-cart-checkout-form class="cart-modal__form">
+          <div class="auth-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;">
+            <label class="cart-summary__field">
+              <span class="cart-summary__label">${escapeHtml(t('Получатель'))}</span>
+              <input class="auth-input" name="customer_name" required maxlength="500" value="${escapeHtml(user.full_name || company.company_name || '')}">
+            </label>
+            <label class="cart-summary__field">
+              <span class="cart-summary__label">E-mail</span>
+              <input class="auth-input" name="customer_email" type="email" required value="${escapeHtml(user.email || '')}">
+            </label>
+            <label class="cart-summary__field">
+              <span class="cart-summary__label">${escapeHtml(t('Телефон'))}</span>
+              <input class="auth-input" name="customer_phone" maxlength="100" value="${escapeHtml(user.phone || company.company_phone || '')}">
+            </label>
+            <label class="cart-summary__field">
+              <span class="cart-summary__label">${escapeHtml(t('Страна'))}</span>
+              <select class="auth-input" name="shipping_country_code" required>
+                ${EU_COUNTRIES.map((country) => `
+                  <option value="${escapeHtml(country.code)}" ${country.code === model.countryCode ? 'selected' : ''}>
+                    ${escapeHtml(t(country.label))}
+                  </option>
+                `).join('')}
+              </select>
+            </label>
+            <label class="cart-summary__field">
+              <span class="cart-summary__label">${escapeHtml(t('Индекс'))}</span>
+              <input class="auth-input" name="shipping_postal_code" required maxlength="50" value="${escapeHtml(address.postal_code || '')}">
+            </label>
+            <label class="cart-summary__field">
+              <span class="cart-summary__label">${escapeHtml(t('Город'))}</span>
+              <input class="auth-input" name="shipping_city" required maxlength="255" value="${escapeHtml(address.city || '')}">
+            </label>
+            <label class="cart-summary__field" style="grid-column:1/-1;">
+              <span class="cart-summary__label">${escapeHtml(t('Улица и дом'))}</span>
+              <input class="auth-input" name="shipping_street" required maxlength="500" value="${escapeHtml(address.street || '')}">
+            </label>
+            ${user.account_type === 'b2b' ? `
+              <label class="cart-summary__field">
+                <span class="cart-summary__label">${escapeHtml(t('Компания'))}</span>
+                <input class="auth-input" name="company_name" maxlength="1000" value="${escapeHtml(company.company_name || '')}">
+              </label>
+              <label class="cart-summary__field">
+                <span class="cart-summary__label">VAT ID</span>
+                <input class="auth-input" name="vat_id" maxlength="50" value="${escapeHtml(company.vat_id || '')}">
+              </label>
+            ` : ''}
+            <label class="cart-summary__field" style="grid-column:1/-1;">
+              <span class="cart-summary__label">${escapeHtml(t('Комментарий к заказу'))}</span>
+              <textarea class="auth-input" name="comment" rows="2" maxlength="2000"></textarea>
+            </label>
+          </div>
 
-        <div class="shop-modal__total">
-          <span>${escapeHtml(t('К оплате'))}</span>
-          <strong>${formatEur(model.getTotalEur())}</strong>
-        </div>
+          <div class="shop-modal__total">
+            <span>${escapeHtml(t('К оплате'))}</span>
+            <strong>${formatEur(model.getTotalEur())}</strong>
+          </div>
 
-        <p class="cart-modal__note">
-          ${escapeHtml(t('Это предпросмотр дизайна корзины. Создание заказа и оплата через Stripe Checkout будут подключены после реализации бэкенда.'))}
-        </p>
+          ${model.checkoutError ? `<div class="auth-alert auth-alert--error" role="alert">${escapeHtml(model.checkoutError)}</div>` : ''}
 
-        <div class="shop-modal__actions">
-          <button type="button" class="shop-btn shop-btn--ghost" data-cart-modal-close>${escapeHtml(t('Закрыть'))}</button>
-        </div>
+          <div class="shop-modal__actions">
+            <button type="button" class="shop-btn shop-btn--ghost" data-cart-modal-close ${busy ? 'disabled' : ''}>${escapeHtml(t('Отмена'))}</button>
+            <button type="submit" class="shop-btn shop-btn--primary" ${busy ? 'disabled' : ''}>
+              ${escapeHtml(busy ? t('Оформляем заказ…') : t('Подтвердить заказ'))}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   `;
@@ -213,6 +303,21 @@ export function renderCartPage(model) {
   const hasItems = model.items.length > 0;
   const count = model.getTotalCount();
   const weightG = model.getItemsWeightG();
+
+  if (model.cartLoading) {
+    return `
+      <div class="shop-page">
+        <div class="shop-page__inner" data-no-translate>
+          <div class="cart-head">
+            <div class="cart-head__left">
+              <h1 class="cart-head__title">${escapeHtml(t('Корзина'))}</h1>
+              <p class="cart-head__subtitle">${escapeHtml(t('Загрузка…'))}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
 
   return `
     <div class="shop-page">
@@ -224,6 +329,8 @@ export function renderCartPage(model) {
           </div>
           ${hasItems ? `<button type="button" class="cart-clear-btn" data-cart-clear>${escapeHtml(t('Очистить'))}</button>` : ''}
         </div>
+
+        ${model.cartError ? `<div class="auth-alert auth-alert--error" role="alert">${escapeHtml(model.cartError)}</div>` : ''}
 
         ${hasItems ? `
           <div class="cart-layout">
@@ -244,10 +351,10 @@ export function renderCartPage(model) {
 
             ${renderSummary(model)}
           </div>
-        ` : renderEmptyState()}
+        ` : renderEmptyState(model)}
       </div>
     </div>
 
-    ${renderCheckoutPreviewModal(model)}
+    ${renderCheckoutModal(model)}
   `;
 }

@@ -81,26 +81,43 @@ class ImageManager:
     def delete_image(self, file_path: Path | str | None) -> None:
         """
         Безопасно удаляет файл изображения с диска и сопутствующий оригинал (если есть).
+        Разрешает удаление только внутри директории config.paths.media и запрещает симлинки.
         """
         if not file_path:
             return
 
+        media_root = self.config.paths.media.resolve()
         # Если передан URL вида /media/..., переводим в путь на диске
         path_str = str(file_path)
-        if path_str.startswith(f"/{self.config.paths.media.name}/"):
-            rel_part = path_str.removeprefix(f"/{self.config.paths.media.name}/")
-            target_path = (self.config.paths.media / rel_part).resolve()
+        media_prefix = f"/{self.config.paths.media.name}/"
+        if path_str.startswith(media_prefix):
+            rel_part = path_str.removeprefix(media_prefix).lstrip("/")
+            raw_target = self.config.paths.media / rel_part
         else:
-            target_path = Path(file_path).resolve()
+            raw_target = Path(file_path)
+
+        if raw_target.is_symlink():
+            return
+
+        target_path = raw_target.resolve()
+        if target_path == media_root or not target_path.is_relative_to(media_root):
+            return
 
         if target_path.exists() and target_path.is_file():
             target_path.unlink(missing_ok=True)
 
         # Проверяем и удаляем сопутствующий исходный файл в подпапке original/
-        orig_dir = target_path.parent / "original"
-        if orig_dir.exists() and orig_dir.is_dir():
+        orig_dir_raw = target_path.parent / "original"
+        if orig_dir_raw.is_symlink():
+            return
+        orig_dir = orig_dir_raw.resolve()
+        if orig_dir.is_relative_to(media_root) and orig_dir.exists() and orig_dir.is_dir():
             for orig_file in orig_dir.glob(f"{target_path.stem}.*"):
-                orig_file.unlink(missing_ok=True)
+                if orig_file.is_symlink():
+                    continue
+                resolved_orig = orig_file.resolve()
+                if resolved_orig.is_relative_to(media_root) and resolved_orig.is_file():
+                    resolved_orig.unlink(missing_ok=True)
             if orig_dir.exists() and not any(orig_dir.iterdir()):
                 try:
                     orig_dir.rmdir()

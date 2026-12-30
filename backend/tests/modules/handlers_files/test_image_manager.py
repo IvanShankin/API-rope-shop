@@ -181,10 +181,12 @@ def test_delete_image_with_media_url(
 
 def test_delete_image_with_path_and_str(
     image_manager_fixture: ImageManager,
-    tmp_path: Path,
+    config_fix: Config,
 ):
-    """Проверка удаления файла по Path и строковому пути."""
-    file_path = tmp_path / "to_delete.webp"
+    """Проверка удаления файла внутри media по Path и строковому пути."""
+    test_dir = config_fix.paths.media / "test_delete_paths"
+    test_dir.mkdir(parents=True, exist_ok=True)
+    file_path = test_dir / "to_delete.webp"
     file_path.write_bytes(b"test content")
     assert file_path.exists()
 
@@ -193,12 +195,30 @@ def test_delete_image_with_path_and_str(
     assert not file_path.exists()
 
     # Удаление через строку
-    file_str_path = tmp_path / "to_delete_str.webp"
+    file_str_path = test_dir / "to_delete_str.webp"
     file_str_path.write_bytes(b"test content")
     assert file_str_path.exists()
 
     image_manager_fixture.delete_image(str(file_str_path))
     assert not file_str_path.exists()
+    if test_dir.exists() and not any(test_dir.iterdir()):
+        test_dir.rmdir()
+
+
+def test_delete_image_blocks_paths_outside_media_root(
+    image_manager_fixture: ImageManager,
+    tmp_path: Path,
+    config_fix: Config,
+):
+    """Файлы вне media_root и path traversal не должны удаляться."""
+    outside_file = tmp_path / "keep_me.webp"
+    outside_file.write_bytes(b"important")
+    image_manager_fixture.delete_image(outside_file)
+    assert outside_file.exists()
+
+    traversal_url = f"/{config_fix.paths.media.name}/../../{outside_file.name}"
+    image_manager_fixture.delete_image(traversal_url)
+    assert outside_file.exists()
 
 
 def test_delete_image_safe_handling(
@@ -227,14 +247,15 @@ async def test_save_image_with_original_destination_and_cleanup(
     image_manager_fixture: ImageManager,
     create_upload_file_fixture: Callable[[bytes, str], UploadFile],
     create_image_bytes_fixture: Callable[..., bytes],
-    tmp_path: Path,
+    config_fix: Config,
 ):
     """Проверка одновременного сохранения WebP и оригинала, а также их каскадного удаления."""
     img_bytes = create_image_bytes_fixture(format_="PNG", size=(600, 400), color="purple")
     upload_file = create_upload_file_fixture(img_bytes, "test_orig.png")
 
-    dest_file = tmp_path / "img_test.webp"
-    orig_file = tmp_path / "original" / "img_test.png"
+    dest_dir = config_fix.paths.media / "test_orig_cleanup"
+    dest_file = dest_dir / "img_test.webp"
+    orig_file = dest_dir / "original" / "img_test.png"
 
     saved_path = await image_manager_fixture.save_image(
         file=upload_file,
@@ -253,3 +274,5 @@ async def test_save_image_with_original_destination_and_cleanup(
     image_manager_fixture.delete_image(saved_path)
     assert not saved_path.exists()
     assert not orig_file.exists()
+    if dest_dir.exists() and not any(dest_dir.iterdir()):
+        dest_dir.rmdir()

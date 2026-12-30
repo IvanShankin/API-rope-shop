@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import shutil
 import uuid
 from pathlib import Path
@@ -7,8 +8,10 @@ from typing import Optional, Set
 from fastapi import UploadFile
 from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
 
-# Защита от декомпрессионных бомб (максимум 50 млн пикселей)
+# Защита от декомпрессионных бомб (максимум 50 млн пикселей на кадр и суммарно для анимации)
 Image.MAX_IMAGE_PIXELS = 50_000_000
+MAX_ANIMATION_FRAMES = 60
+MAX_TOTAL_ANIMATION_PIXELS = 50_000_000
 import pillow_heif
 
 from src.core.config import Config
@@ -17,6 +20,8 @@ from src.modules.handlers_files.exception import (
     FileTooLarge,
     ImageConversionError,
 )
+
+logger = logging.getLogger(__name__)
 
 # Регистрируем поддержку HEIF/HEIC для Pillow
 pillow_heif.register_heif_opener()
@@ -35,19 +40,31 @@ def _convert_image_sync(
     """
     try:
         with Image.open(source_path) as image:
-            is_animated = (
-                getattr(image, "is_animated", False)
-                and getattr(image, "n_frames", 1) > 1
-            )
+            n_frames = getattr(image, "n_frames", 1)
+            is_animated = getattr(image, "is_animated", False) and n_frames > 1
+            width, height = image.size
+            if width <= 0 or height <= 0 or (width * height) > Image.MAX_IMAGE_PIXELS:
+                raise InvalidImageFormat("Изображение превышает допустимое разрешение.")
+
+            target_path.parent.mkdir(parents=True, exist_ok=True)
 
             if is_animated:
-                if getattr(image, "n_frames", 1) > 100:
-                    raise InvalidImageFormat("Анимация содержит слишком много кадров (максимум 100).")
+                if n_frames > MAX_ANIMATION_FRAMES:
+                    raise InvalidImageFormat(
+                        f"Анимация содержит слишком много кадров (максимум {MAX_ANIMATION_FRAMES})."
+                    )
+                if (width * height * n_frames) > MAX_TOTAL_ANIMATION_PIXELS:
+                    raise InvalidImageFormat(
+                        "Анимация превышает допустимый суммарный объём пикселей."
+                    )
                 frames = []
                 durations = []
                 for idx, frame in enumerate(ImageSequence.Iterator(image)):
-                    if idx >= 100:
+                    if idx >= MAX_ANIMATION_FRAMES:
                         break
+                    fw, fh = frame.size
+                    if (fw * fh) > Image.MAX_IMAGE_PIXELS:
+                        raise InvalidImageFormat("Кадр анимации превышает допустимое разрешение.")
                     f = ImageOps.exif_transpose(frame) or frame
                     if f.mode in ("RGBA", "LA"):
                         f_conv = f.copy()
@@ -105,14 +122,16 @@ def _convert_image_sync(
                     quality=quality,
                     lossless=lossless,
                 )
+    except InvalidImageFormat:
+        raise
+    except Image.DecompressionBombError:
+        raise InvalidImageFormat("Изображение превышает допустимый размер (decompression bomb).") from None
     except (UnidentifiedImageError, OSError) as e:
-        raise InvalidImageFormat(
-            f"Не удалось распознать изображение или файл поврежден: {e}"
-        ) from e
+        logger.warning("Invalid or corrupted image upload: %s", type(e).__name__)
+        raise InvalidImageFormat("Не удалось распознать изображение или файл поврежден.") from None
     except Exception as e:
-        raise ImageConversionError(
-            f"Ошибка при конвертации изображения в .webp: {e}"
-        ) from e
+        logger.error("Image conversion failed: %s", type(e).__name__)
+        raise ImageConversionError("Ошибка при конвертации изображения в .webp.") from None
 
 
 class HandlerImages:
@@ -190,11 +209,10 @@ class HandlerImages:
         else:
             target_path = dest.with_suffix(".webp").resolve()
 
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-
         # Временный файл в директории temp из конфига (безопасное имя без photo.filename)
         ext = Path(photo.filename or "").suffix.lower() or ".tmp"
         temp_filename = f"temp_{uuid.uuid4().hex}{ext}"
+        self.config.paths.temp.mkdir(parents=True, exist_ok=True)
         temp_file_path = (self.config.paths.temp / temp_filename).resolve()
 
         try:

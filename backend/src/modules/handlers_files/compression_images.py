@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import shutil
 import uuid
 from pathlib import Path
@@ -7,8 +8,10 @@ from typing import Tuple
 from fastapi import UploadFile
 from PIL import Image, ImageSequence, UnidentifiedImageError
 
-# Защита от декомпрессионных бомб (максимум 50 млн пикселей)
+# Защита от декомпрессионных бомб (максимум 50 млн пикселей на кадр и суммарно для анимации)
 Image.MAX_IMAGE_PIXELS = 50_000_000
+MAX_ANIMATION_FRAMES = 60
+MAX_TOTAL_ANIMATION_PIXELS = 50_000_000
 
 from src.core.config import Config
 from src.modules.handlers_files.exception import (
@@ -16,6 +19,8 @@ from src.modules.handlers_files.exception import (
     FileTooLarge,
     ImageCompressionError,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _compress_image_sync(
@@ -36,16 +41,29 @@ def _compress_image_sync(
             if img.format != "WEBP":
                 raise InvalidImageFormat(f"Файл имеет формат {img.format}, ожидается WEBP.")
 
-            is_animated = getattr(img, "is_animated", False) and getattr(img, "n_frames", 1) > 1
+            n_frames = getattr(img, "n_frames", 1)
+            is_animated = getattr(img, "is_animated", False) and n_frames > 1
+            width, height = img.size
+            if width <= 0 or height <= 0 or (width * height) > Image.MAX_IMAGE_PIXELS:
+                raise InvalidImageFormat("Изображение превышает допустимое разрешение.")
 
             if is_animated:
-                if getattr(img, "n_frames", 1) > 100:
-                    raise InvalidImageFormat("Анимация содержит слишком много кадров (максимум 100).")
+                if n_frames > MAX_ANIMATION_FRAMES:
+                    raise InvalidImageFormat(
+                        f"Анимация содержит слишком много кадров (максимум {MAX_ANIMATION_FRAMES})."
+                    )
+                if (width * height * n_frames) > MAX_TOTAL_ANIMATION_PIXELS:
+                    raise InvalidImageFormat(
+                        "Анимация превышает допустимый суммарный объём пикселей."
+                    )
                 frames = []
                 durations = []
                 for idx, frame in enumerate(ImageSequence.Iterator(img)):
-                    if idx >= 100:
+                    if idx >= MAX_ANIMATION_FRAMES:
                         break
+                    fw, fh = frame.size
+                    if (fw * fh) > Image.MAX_IMAGE_PIXELS:
+                        raise InvalidImageFormat("Кадр анимации превышает допустимое разрешение.")
                     f = frame.copy()
                     if keep_aspect_ratio:
                         f.thumbnail(max_size, Image.Resampling.LANCZOS)
@@ -80,14 +98,19 @@ def _compress_image_sync(
                     lossless=lossless,
                 )
 
+        target_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(output_temp, target_path)
 
-    except (UnidentifiedImageError, OSError) as e:
-        raise InvalidImageFormat(f"Не удалось открыть WebP-изображение или файл поврежден: {e}") from e
     except InvalidImageFormat:
         raise
+    except Image.DecompressionBombError:
+        raise InvalidImageFormat("Изображение превышает допустимый размер (decompression bomb).") from None
+    except (UnidentifiedImageError, OSError) as e:
+        logger.warning("Invalid or corrupted WebP image: %s", type(e).__name__)
+        raise InvalidImageFormat("Не удалось открыть WebP-изображение или файл поврежден.") from None
     except Exception as e:
-        raise ImageCompressionError(f"Ошибка при сжатии WebP-изображения: {e}") from e
+        logger.error("Image compression failed: %s", type(e).__name__)
+        raise ImageCompressionError("Ошибка при сжатии WebP-изображения.") from None
 
 
 class CompressionImages:

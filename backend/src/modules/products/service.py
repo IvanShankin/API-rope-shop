@@ -393,8 +393,18 @@ class ProductService:
         # Удаление всей директории товара на диске (включая папку original/ при наличии)
         if self.path_builder:
             product_dir = self.path_builder.get_product_dir(product_id)
-            if product_dir.exists() and product_dir.is_dir():
-                shutil.rmtree(product_dir, ignore_errors=True)
+            media_root = getattr(getattr(getattr(self.image_manager, "config", None), "paths", None), "media", None)
+            if (
+                product_dir.exists()
+                and product_dir.is_dir()
+                and not product_dir.is_symlink()
+            ):
+                resolved_dir = product_dir.resolve()
+                if media_root is None or (
+                    resolved_dir != media_root.resolve()
+                    and resolved_dir.is_relative_to(media_root.resolve())
+                ):
+                    shutil.rmtree(resolved_dir, ignore_errors=True)
 
         # 2. Удаление записей изображений через image_repo (если внедрен)
         if self.image_repo:

@@ -1,3 +1,4 @@
+import logging
 import secrets
 from datetime import datetime, timedelta, UTC
 from decimal import Decimal
@@ -92,6 +93,9 @@ def _compute_hash_and_extras(
     raise CartValidationError("Unsupported cart item type")
 
 
+logger = logging.getLogger(__name__)
+
+
 class CartService:
 
     def __init__(
@@ -123,13 +127,18 @@ class CartService:
         user: Optional[UserDTO],
         raw_guest_token: Optional[str],
         include_items: bool = True,
+        *,
+        for_update: bool = False,
     ) -> Optional[Cart]:
         if user is not None:
-            return await self.cart_repo.get_by_user_id(user.id, include_items=include_items)
+            return await self.cart_repo.get_by_user_id(
+                user.id, include_items=include_items, for_update=for_update
+            )
         if raw_guest_token:
             return await self.cart_repo.get_by_guest_token_hash(
                 hash_guest_token(raw_guest_token),
                 include_items=include_items,
+                for_update=for_update,
             )
         return None
 
@@ -137,12 +146,19 @@ class CartService:
         self,
         user: Optional[UserDTO],
         raw_guest_token: Optional[str],
+        *,
+        for_update: bool = False,
     ) -> Tuple[Cart, Optional[str]]:
         """
         Возвращает существующую или создаёт новую корзину.
         Для гостя без валидного токена возвращает (cart, new_raw_guest_token).
         """
-        existing = await self._find_cart(user=user, raw_guest_token=raw_guest_token, include_items=True)
+        existing = await self._find_cart(
+            user=user,
+            raw_guest_token=raw_guest_token,
+            include_items=True,
+            for_update=for_update,
+        )
         if existing is not None:
             return existing, None
 
@@ -150,10 +166,14 @@ class CartService:
             try:
                 cart = self.cart_repo.create_cart(CartInsertDTO(user_id=user.id))
                 await self.session_db.flush()
-                return (await self.cart_repo.get_by_id_with_items(cart.id)) or cart, None
+                return (
+                    await self.cart_repo.get_by_id_with_items(cart.id, for_update=for_update)
+                ) or cart, None
             except IntegrityError:
                 await self.session_db.rollback()
-                cart = await self.cart_repo.get_by_user_id(user.id, include_items=True)
+                cart = await self.cart_repo.get_by_user_id(
+                    user.id, include_items=True, for_update=for_update
+                )
                 if cart is not None:
                     return cart, None
                 raise
@@ -228,7 +248,9 @@ class CartService:
             data,
             resolved_length_m=resolved_preview.length_m,
         )
-        existing_cart = await self._find_cart(user=user, raw_guest_token=raw_guest_token, include_items=True)
+        existing_cart = await self._find_cart(
+            user=user, raw_guest_token=raw_guest_token, include_items=True, for_update=True
+        )
 
         will_be_urgent = (existing_cart.is_urgent if existing_cart is not None else False) or (data.is_urgent is True)
         if will_be_urgent:
@@ -296,7 +318,8 @@ class CartService:
             raise CartValidationError("Failed to add item due to concurrent cart update. Please retry.") from e
         except Exception as e:
             await self.session_db.rollback()
-            raise ServiceException(str(e)) from e
+            logger.error("Cart operation failed: %s", type(e).__name__)
+            raise ServiceException("Cart operation failed.") from None
 
         refreshed = await self.cart_repo.get_by_id_with_items(cart.id)
         response = await self.pricing_service.build_cart_response(
@@ -316,7 +339,9 @@ class CartService:
         locale: Language = DEFAULT_LOCALE,
         country_code: Optional[str] = None,
     ) -> CartResponseDTO:
-        cart = await self._find_cart(user=user, raw_guest_token=raw_guest_token, include_items=True)
+        cart = await self._find_cart(
+            user=user, raw_guest_token=raw_guest_token, include_items=True, for_update=True
+        )
         if cart is None:
             raise CartItemNotFound(f"Cart item #{item_id} not found")
 
@@ -349,7 +374,8 @@ class CartService:
             await self.session_db.commit()
         except Exception as e:
             await self.session_db.rollback()
-            raise ServiceException(str(e)) from e
+            logger.error("Cart operation failed: %s", type(e).__name__)
+            raise ServiceException("Cart operation failed.") from None
 
         refreshed = await self.cart_repo.get_by_id_with_items(cart.id)
         return await self.pricing_service.build_cart_response(
@@ -380,7 +406,8 @@ class CartService:
             await self.session_db.commit()
         except Exception as e:
             await self.session_db.rollback()
-            raise ServiceException(str(e)) from e
+            logger.error("Cart operation failed: %s", type(e).__name__)
+            raise ServiceException("Cart operation failed.") from None
 
         refreshed = await self.cart_repo.get_by_id_with_items(cart.id)
         response = await self.pricing_service.build_cart_response(
@@ -414,7 +441,8 @@ class CartService:
             await self.session_db.commit()
         except Exception as e:
             await self.session_db.rollback()
-            raise ServiceException(str(e)) from e
+            logger.error("Cart operation failed: %s", type(e).__name__)
+            raise ServiceException("Cart operation failed.") from None
 
         refreshed = await self.cart_repo.get_by_id_with_items(cart.id)
         return await self.pricing_service.build_cart_response(
@@ -449,7 +477,8 @@ class CartService:
             await self.session_db.commit()
         except Exception as e:
             await self.session_db.rollback()
-            raise ServiceException(str(e)) from e
+            logger.error("Cart operation failed: %s", type(e).__name__)
+            raise ServiceException("Cart operation failed.") from None
 
         refreshed = await self.cart_repo.get_by_id_with_items(cart.id)
         return await self.pricing_service.build_cart_response(
@@ -471,12 +500,15 @@ class CartService:
         Переносит позиции из гостевой корзины (по cookie/header) и/или опционального
         списка items[] в корзину авторизованного пользователя в одной транзакции.
         """
-        user_cart, _ = await self._get_or_create_cart(user=user, raw_guest_token=None)
+        user_cart, _ = await self._get_or_create_cart(
+            user=user, raw_guest_token=None, for_update=True
+        )
         guest_cart: Optional[Cart] = None
         if raw_guest_token:
             guest_cart = await self.cart_repo.get_by_guest_token_hash(
                 hash_guest_token(raw_guest_token),
                 include_items=True,
+                for_update=True,
             )
 
         merged_count = 0
@@ -594,7 +626,8 @@ class CartService:
             await self.session_db.commit()
         except Exception as e:
             await self.session_db.rollback()
-            raise ServiceException(str(e)) from e
+            logger.error("Cart operation failed: %s", type(e).__name__)
+            raise ServiceException("Cart operation failed.") from None
 
         final_cart = await self.cart_repo.get_by_id_with_items(user_cart.id)
         summary = await self.pricing_service.build_cart_response(
@@ -617,4 +650,5 @@ class CartService:
             return deleted_count
         except Exception as e:
             await self.session_db.rollback()
-            raise ServiceException(str(e)) from e
+            logger.error("Cart operation failed: %s", type(e).__name__)
+            raise ServiceException("Cart operation failed.") from None

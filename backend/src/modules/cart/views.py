@@ -30,13 +30,20 @@ from src.modules.users.models_dto import UserDTO
 router = APIRouter(prefix="/cart", tags=["Cart"])
 
 
+_MAX_GUEST_CART_TOKEN_LENGTH = 128
+
+
 def _extract_guest_token(request: Request) -> Optional[str]:
     cookie_token = request.cookies.get(GUEST_CART_COOKIE_NAME)
-    if cookie_token and cookie_token.strip():
-        return cookie_token.strip()
+    if cookie_token:
+        stripped = cookie_token.strip()
+        if stripped and len(stripped) <= _MAX_GUEST_CART_TOKEN_LENGTH:
+            return stripped
     header_token = request.headers.get(GUEST_CART_HEADER_NAME)
-    if header_token and header_token.strip():
-        return header_token.strip()
+    if header_token:
+        stripped = header_token.strip()
+        if stripped and len(stripped) <= _MAX_GUEST_CART_TOKEN_LENGTH:
+            return stripped
     return None
 
 

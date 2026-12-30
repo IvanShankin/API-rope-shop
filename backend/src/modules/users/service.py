@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime
 from typing import Any
 
@@ -90,7 +91,7 @@ class UsersService:
         if await self.users_repo.has_identity_conflict(normalized_email, username):
             raise UserAlreadyExists()
 
-        hashed_password = self._get_hash_password(new_user.password)
+        hashed_password = await asyncio.to_thread(self._get_hash_password, new_user.password)
         is_b2b = new_user.account_type == AccountType.B2B
 
         try:
@@ -219,14 +220,17 @@ class UsersService:
         if not user:
             raise UserNotFound()
 
-        if not user.hashed_password or not self.verify_password(data.current_password, user.hashed_password):
+        password_ok = bool(user.hashed_password) and await asyncio.to_thread(
+            self.verify_password, data.current_password, user.hashed_password
+        )
+        if not password_ok:
             raise IncorrectPassword("Incorrect current password")
 
-        new_hashed_password = self._get_hash_password(data.new_password)
+        new_hashed_password = await asyncio.to_thread(self._get_hash_password, data.new_password)
         try:
             await self.users_repo.update_password(user_id, new_hashed_password)
             await self.refresh_token_repo.delete_by_user_id(user_id)
             await self.session_db.commit()
         except Exception as e:
             await self.session_db.rollback()
-            raise ServiceException(str(e)) from e
+            raise ServiceException("Failed to change password.") from None

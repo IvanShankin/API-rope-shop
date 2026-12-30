@@ -44,6 +44,7 @@ from src.modules.auth.exception import (
     UserInactive,
 )
 from src.modules.handlers_files.exception import FileTooLarge, InvalidImageFormat
+from src.modules.refresh_tokens.exception import RefreshTokenNotFound
 from src.modules.users.exception import IncorrectPassword, UserAlreadyExists
 from src.modules.quote_requests.exception import (
     QuoteRequestValidationError,
@@ -54,12 +55,15 @@ from src.modules.quote_requests.exception import (
 )
 
 
+_SENSITIVE_KEYS = ("password", "secret", "token", "cred", "authorization", "cookie", "api_key", "apikey")
+
+
 def _mask_sensitive_value(val: Any) -> Any:
     if isinstance(val, dict):
         clean = {}
         for k, v in val.items():
             k_lower = str(k).lower()
-            if any(s in k_lower for s in ("password", "secret", "token", "cred")):
+            if any(s in k_lower for s in _SENSITIVE_KEYS):
                 clean[k] = "[FILTERED]"
             else:
                 clean[k] = _mask_sensitive_value(v)
@@ -87,7 +91,7 @@ def _sanitize_validation_error(err: dict) -> dict:
                 sanitized[k] = str(v)
         elif k == "input":
             loc_parts = [str(p).lower() for p in err.get("loc", ())]
-            if any(s in p for p in loc_parts for s in ("password", "secret", "token", "cred")):
+            if any(s in p for p in loc_parts for s in _SENSITIVE_KEYS):
                 sanitized[k] = "[FILTERED]"
             elif isinstance(v, (dict, list)):
                 sanitized[k] = _mask_sensitive_value(v)
@@ -195,6 +199,10 @@ def register_exception_handlers(app: FastAPI):
     @app.exception_handler(InvalidGoogleToken)
     async def invalid_google_token_handler(request, exc):
         return JSONResponse(status_code=401, content={"detail": "Invalid or expired Google token"})
+
+    @app.exception_handler(RefreshTokenNotFound)
+    async def refresh_token_not_found_handler(request, exc):
+        return JSONResponse(status_code=401, content={"detail": "Invalid or expired refresh token"})
 
     # ==================== 403 Forbidden ====================
     @app.exception_handler(PermissionErrorService)

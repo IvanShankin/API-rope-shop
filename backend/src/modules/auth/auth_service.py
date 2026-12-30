@@ -90,18 +90,24 @@ class AuthService:
         token: str,
     ) -> UserDTO:
         """
-        :raises InvalidJWTToken: невалидный токен
+        :raises InvalidJWTToken: невалидный или отозванный токен
         :raises UserNotFound:
         :raises UserInactive: пользователь деактивирован
         """
-        user_id = self.token_service.decode_access_token(token)
-        result = await self.users_service.get_user_by_id(user_id)
+        claims = self.token_service.decode_access_token_claims(token)
+        if await self.token_service.is_jti_revoked(claims.get("jti")):
+            raise InvalidJWTToken()
+
+        result = await self.users_service.get_user_by_id(claims["user_id"])
 
         if not result:
             raise UserNotFound()
 
         if not result.is_active:
             raise UserInactive("User account is inactive.")
+
+        if claims.get("token_version") is not None and claims["token_version"] != result.token_version:
+            raise InvalidJWTToken()
 
         return result
 
@@ -118,7 +124,10 @@ class AuthService:
             new_user=data,
             last_login_at=now,
         )
-        tokens = await self.token_service.create_token_response(user_id=user.id)
+        tokens = await self.token_service.create_token_response(
+            user_id=user.id,
+            token_version=user.token_version,
+        )
         return AuthResponse(
             access_token=tokens.access_token,
             refresh_token=tokens.refresh_token,
@@ -164,7 +173,99 @@ class AuthService:
             await self.login_guard.reset(ip=ip, identifier=guard_id)
 
         await self.users_service.update_last_login(user_id=user.id, logged_in_at=datetime.now(UTC))
-        return await self.token_service.create_token_response(user_id=user.id)
+        return await self.token_service.create_token_response(
+            user_id=user.id,
+            token_version=user.token_version,
+        )
+
+    async def authenticate_with_google_user(
+        self,
+        info: GoogleUserInfo,
+        account_type: AccountType = AccountType.B2C,
+        preferred_language: str | None = None,
+    ) -> tuple[UserDTO, bool]:
+        """Resolves or links a Google user without minting session tokens (minted on /google/exchange)."""
+        if not info.email_verified:
+            raise GoogleEmailNotVerified("Google email is not verified.")
+
+        now = datetime.now(UTC)
+        normalized_email = str(info.email).strip().lower()
+
+        existing = await self.users_service.get_user_by_google_sub(info.sub)
+        if existing is not None:
+            if existing.role == UserRole.ADMIN:
+                raise GoogleAuthForbidden("Google sign-in is not allowed for admin accounts.")
+            if not existing.is_active:
+                raise UserInactive("User account is inactive.")
+            await self.users_service.update_last_login(user_id=existing.id, logged_in_at=now)
+            refreshed = await self.users_service.get_user_by_id(existing.id) or existing
+            return refreshed, False
+
+        existing_by_email = await self.users_service.get_user_by_email(normalized_email)
+        if existing_by_email is not None:
+            linked = await self._link_google_user_only(existing_by_email, info, now)
+            return linked, False
+
+        try:
+            user = await self.users_service.create_google_user(
+                email=normalized_email,
+                google_sub=info.sub,
+                account_type=account_type,
+                full_name=info.full_name,
+                preferred_language=preferred_language,
+                last_login_at=now,
+            )
+            return user, True
+        except IntegrityError:
+            existing = await self.users_service.get_user_by_google_sub(info.sub)
+            if existing is not None:
+                if existing.role == UserRole.ADMIN:
+                    raise GoogleAuthForbidden("Google sign-in is not allowed for admin accounts.")
+                if not existing.is_active:
+                    raise UserInactive("User account is inactive.")
+                await self.users_service.update_last_login(user_id=existing.id, logged_in_at=now)
+                refreshed = await self.users_service.get_user_by_id(existing.id) or existing
+                return refreshed, False
+            existing_by_email = await self.users_service.get_user_by_email(normalized_email)
+            if existing_by_email is not None:
+                linked = await self._link_google_user_only(existing_by_email, info, now)
+                return linked, False
+            raise
+
+    async def _link_google_user_only(
+        self,
+        user: UserDTO,
+        info: GoogleUserInfo,
+        now: datetime,
+    ) -> UserDTO:
+        if user.role == UserRole.ADMIN:
+            raise GoogleAuthForbidden("Google sign-in is not allowed for admin accounts.")
+        if not user.is_active:
+            raise UserInactive("User account is inactive.")
+        if user.google_sub and user.google_sub != info.sub:
+            raise GoogleAuthForbidden("Account is already linked to a different Google profile.")
+
+        reset_password = not user.email_verified
+        try:
+            updated = await self.users_service.users_repo.link_google_account(
+                user_id=user.id,
+                google_sub=info.sub,
+                reset_password=reset_password,
+                logged_in_at=now,
+                full_name_if_empty=info.full_name,
+            )
+            if reset_password:
+                await self.users_service.refresh_token_repo.delete_by_user_id(user.id)
+                if self.password_reset_repo is not None:
+                    await self.password_reset_repo.invalidate_user_tokens(user.id, now)
+            await self.users_service.session_db.commit()
+            if updated is not None:
+                await self.users_service.session_db.refresh(updated)
+        except Exception as e:
+            await self.users_service.session_db.rollback()
+            logger.error("Google account linking failed for user_id=%s: %s", user.id, type(e).__name__)
+            raise ServiceException("Failed to link Google account.") from None
+        return UserDTO.model_validate(updated) if updated is not None else user
 
     async def authenticate_with_google(
         self,
@@ -209,7 +310,10 @@ class AuthService:
                 return await self._link_and_login_google_user(existing_by_email, info, now)
             raise
 
-        tokens = await self.token_service.create_token_response(user_id=user.id)
+        tokens = await self.token_service.create_token_response(
+            user_id=user.id,
+            token_version=user.token_version,
+        )
         return AuthResponse(
             access_token=tokens.access_token,
             refresh_token=tokens.refresh_token,
@@ -230,7 +334,10 @@ class AuthService:
 
         await self.users_service.update_last_login(user_id=user.id, logged_in_at=now)
         refreshed = await self.users_service.get_user_by_id(user.id) or user
-        tokens = await self.token_service.create_token_response(user_id=user.id)
+        tokens = await self.token_service.create_token_response(
+            user_id=user.id,
+            token_version=user.token_version,
+        )
         return AuthResponse(
             access_token=tokens.access_token,
             refresh_token=tokens.refresh_token,
@@ -276,7 +383,10 @@ class AuthService:
             raise ServiceException("Failed to link Google account.") from None
 
         user_dto = UserDTO.model_validate(updated) if updated is not None else user
-        tokens = await self.token_service.create_token_response(user_id=user_dto.id)
+        tokens = await self.token_service.create_token_response(
+            user_id=user_dto.id,
+            token_version=user_dto.token_version,
+        )
         return AuthResponse(
             access_token=tokens.access_token,
             refresh_token=tokens.refresh_token,

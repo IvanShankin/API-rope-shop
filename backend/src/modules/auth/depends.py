@@ -25,11 +25,13 @@ def get_token_service(
     config: Config = Depends(get_config),
     user_service: UsersService = Depends(get_user_service),
     refresh_token_service: RefreshTokensService = Depends(get_refresh_tokens_service),
+    redis: AsyncRedisProtocol = Depends(get_redis),
 ) -> TokenService:
     return TokenService(
         config=config,
         users_service=user_service,
         refresh_token_service=refresh_token_service,
+        redis=redis,
     )
 
 

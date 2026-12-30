@@ -26,6 +26,7 @@ from src.modules.auth.models_dto import (
     TokenResponse,
 )
 from src.modules.refresh_tokens.models import RefreshToken
+from src.modules.refresh_tokens.repository import hash_refresh_token
 from src.modules.senders.depends import get_email_sender_service
 from src.modules.users.models import AccountType, User, UserRole
 from src.modules.users.models_dto import UserResponse
@@ -211,7 +212,9 @@ class TestsForSuccess:
         token = TokenResponse.model_validate(response.json())
 
         token_db = (
-            await session_db.execute(select(RefreshToken).where(RefreshToken.token == token.refresh_token))
+            await session_db.execute(
+                select(RefreshToken).where(RefreshToken.token == hash_refresh_token(token.refresh_token))
+            )
         ).scalar_one_or_none()
         assert token_db
 
@@ -239,12 +242,16 @@ class TestsForSuccess:
         new_token = TokenResponse.model_validate(response.json())
 
         token_db = (
-            await session_db.execute(select(RefreshToken).where(RefreshToken.token == old_token.token))
+            await session_db.execute(
+                select(RefreshToken).where(RefreshToken.token == hash_refresh_token(old_token.token))
+            )
         ).scalar_one_or_none()
         assert token_db.is_revoked
 
         new_token_db = (
-            await session_db.execute(select(RefreshToken).where(RefreshToken.token == new_token.refresh_token))
+            await session_db.execute(
+                select(RefreshToken).where(RefreshToken.token == hash_refresh_token(new_token.refresh_token))
+            )
         ).scalar_one_or_none()
         assert new_token_db
 
@@ -274,7 +281,9 @@ class TestsForSuccess:
 
         assert response.status_code == 200
         token_db = (
-            await session_db.execute(select(RefreshToken).where(RefreshToken.token == token.token))
+            await session_db.execute(
+                select(RefreshToken).where(RefreshToken.token == hash_refresh_token(token.token))
+            )
         ).scalar_one_or_none()
         assert not token_db
 

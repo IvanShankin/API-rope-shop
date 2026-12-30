@@ -79,6 +79,7 @@ class UserDTO(ORMDTO):
     company_info: str | None = None
     email_verified: bool
     google_sub: str | None = None
+    token_version: int = 1
     created_at: datetime
     updated_at: datetime
     last_login_at: datetime | None = None

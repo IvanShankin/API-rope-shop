@@ -82,11 +82,14 @@ class UsersRepository(BaseRepository):
         return result_db.scalar_one_or_none()
 
     async def update_password(self, user_id: int, hashed_password: str) -> None:
-        """Обновляет хеш пароля пользователя."""
+        """Обновляет хеш пароля пользователя и инвалидирует старые JWT access-токены."""
         stmt = (
             update(User)
             .where(User.id == user_id)
-            .values(hashed_password=hashed_password)
+            .values(
+                hashed_password=hashed_password,
+                token_version=User.token_version + 1,
+            )
             .execution_options(synchronize_session="fetch")
         )
         await self.session.execute(stmt)
@@ -126,6 +129,7 @@ class UsersRepository(BaseRepository):
         }
         if reset_password:
             values["hashed_password"] = None
+            values["token_version"] = User.token_version + 1
         if logged_in_at is not None:
             values["last_login_at"] = logged_in_at
 

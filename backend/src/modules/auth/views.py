@@ -135,12 +135,23 @@ async def refresh_tokens(
 
 @router.post("/logout", response_model=LogoutResponse, status_code=status.HTTP_200_OK)
 async def logout(
+    request: Request,
     token: LogoutRequest,
     current_user: UserDTO = Depends(get_current_user),  # проверка на наличие прав
     token_service: TokenService = Depends(get_token_service),
 ):
-    """Удаляет refresh токен только который передаётся."""
-    return await token_service.logout(token.refresh_token)
+    """Удаляет refresh токен только текущего пользователя и отзывает jti access-токена."""
+    auth_header = request.headers.get("Authorization", "")
+    access_token = (
+        auth_header[7:].strip()
+        if auth_header.lower().startswith("bearer ")
+        else None
+    )
+    return await token_service.logout(
+        token.refresh_token,
+        user_id=current_user.id,
+        access_token=access_token,
+    )
 
 
 @router.get("/google/login", status_code=status.HTTP_302_FOUND)
@@ -228,7 +239,7 @@ async def google_callback(
 
         raw_type = state_payload.get("account_type", AccountType.B2C.value)
         account_type = AccountType.B2B if raw_type == AccountType.B2B.value else AccountType.B2C
-        auth_response = await auth_service.authenticate_with_google(
+        user_dto, is_new_user = await auth_service.authenticate_with_google_user(
             info=user_info,
             account_type=account_type,
             preferred_language=state_payload.get("lang"),
@@ -236,7 +247,8 @@ async def google_callback(
 
         next_url = google_oauth_service.build_safe_next_path(state_payload.get("next_url"))
         exchange_payload = {
-            **auth_response.model_dump(mode="json"),
+            "user_id": user_dto.id,
+            "is_new_user": is_new_user,
             "next_url": next_url,
         }
         exchange_binding_token = GoogleOAuthService.generate_binding_token()
@@ -286,6 +298,8 @@ async def google_exchange(
     response: Response,
     data: GoogleExchangeRequest,
     google_oauth_service: GoogleOAuthService = Depends(get_google_oauth_service),
+    auth_service: AuthService = Depends(get_auth_service),
+    token_service: TokenService = Depends(get_token_service),
     config: Config = Depends(get_config),
 ):
     """Обменивает одноразовый google_code на access/refresh токены и профиль пользователя."""
@@ -295,6 +309,25 @@ async def google_exchange(
         binding_token=binding_token,
     )
     _clear_oauth_binding_cookie(response=response, config=config)
+    if "user_id" in payload:
+        user = await auth_service.users_service.get_user_by_id(int(payload["user_id"]))
+        if user is None:
+            raise InvalidGoogleToken("User not found")
+        if not user.is_active:
+            raise UserInactive("User account is inactive.")
+        tokens = await token_service.create_token_response(
+            user_id=user.id,
+            token_version=user.token_version,
+        )
+        from src.modules.users.models_dto import UserResponse
+        return GoogleExchangeResponse(
+            access_token=tokens.access_token,
+            refresh_token=tokens.refresh_token,
+            token_type=tokens.token_type,
+            user=UserResponse.model_validate(user),
+            is_new_user=bool(payload.get("is_new_user", False)),
+            next_url=str(payload.get("next_url", "/account/")),
+        )
     return GoogleExchangeResponse.model_validate(payload)
 
 

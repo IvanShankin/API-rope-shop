@@ -2,8 +2,17 @@ from __future__ import annotations
 
 import html
 import logging
+import re
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional, Tuple
+
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
+
+
+def sanitize_email_subject(value: str, max_len: int = 200) -> str:
+    """Removes CR/LF and ASCII control characters from email subjects."""
+    cleaned = _CTRL_CHARS_RE.sub(" ", str(value))
+    return " ".join(cleaned.split())[:max_len]
 
 from src.core.config.config import Config
 from src.core.i18n import get_text, normalize_language
@@ -276,11 +285,13 @@ class NotificationService:
         if settings.contact_email:
             lines.append(self._email_text(lang, "quote_email.email", email=settings.contact_email))
 
-        subject = self._email_text(
-            lang,
-            "quote_email.subject",
-            request_number=quote.request_number,
-            company_name=settings.company_name,
+        subject = sanitize_email_subject(
+            self._email_text(
+                lang,
+                "quote_email.subject",
+                request_number=quote.request_number,
+                company_name=settings.company_name,
+            )
         )
         body = "\n".join(lines)
 
@@ -365,7 +376,7 @@ class NotificationService:
 
         currency_val = quote.currency.value if hasattr(quote.currency, "value") else str(quote.currency)
         urgent_prefix = "[СРОЧНО] " if quote.is_urgent else ""
-        subject = (
+        subject = sanitize_email_subject(
             f"{urgent_prefix}Новая заявка {quote.request_number} на сумму "
             f"{quote.total_price:.2f} {currency_val}"
         )
@@ -499,7 +510,7 @@ class NotificationService:
         ):
             return False
 
-        subject = f"Новая контактная заявка #{contact.id} — {contact.name}"
+        subject = sanitize_email_subject(f"Новая контактная заявка #{contact.id} — {contact.name}")
         body = (
             f"Поступила новая заявка через форму обратной связи #{contact.id}\n\n"
             f"Клиент: {contact.name}\n"
@@ -542,11 +553,13 @@ class NotificationService:
         lang = self._normalize_locale(contact_locale, default="ru") if contact_locale else "ru"
         company_name = settings.company_name or "Rope Shop"
 
-        subject = self._email_text(
-            lang,
-            "contact_email.subject",
-            contact_id=contact.id,
-            company_name=company_name,
+        subject = sanitize_email_subject(
+            self._email_text(
+                lang,
+                "contact_email.subject",
+                contact_id=contact.id,
+                company_name=company_name,
+            )
         )
         safe_name = " ".join(contact.name.split())[:100]
         lines = [
@@ -670,10 +683,10 @@ class NotificationService:
         try:
             settings = await self.get_settings()
         except Exception as e:
-            logger.error("Failed to load site settings for Email test: %s", e)
+            logger.error("Failed to load site settings for Email test: %s", type(e).__name__)
             return TestNotificationResponseDTO(
                 success=False,
-                message=f"Не удалось загрузить настройки сайта: {e}",
+                message="Не удалось загрузить настройки сайта.",
                 target=None,
             )
 
@@ -706,7 +719,7 @@ class NotificationService:
         if not settings.email_notifications_enabled and not settings.manager_email_notifications_enabled:
             status_note = "\n(Примечание: в настройках сайта email-уведомления сейчас выключены)\n"
 
-        subject = f"Тестовое уведомление — {company_name}"
+        subject = sanitize_email_subject(f"Тестовое уведомление — {company_name}")
         body = (
             f"Здравствуйте!\n\n"
             f"Это тестовое email-сообщение от интернет-магазина {company_name}.\n"
@@ -736,8 +749,8 @@ class NotificationService:
                 target=target_email,
             )
         except Exception as e:
-            err_msg = f"Непредвиденная ошибка при отправке email: {e}"
-            logger.error(err_msg, exc_info=True)
+            logger.error("Unexpected error while sending test email: %s", type(e).__name__)
+            err_msg = "Непредвиденная ошибка при отправке email."
             return TestNotificationResponseDTO(
                 success=False,
                 message=err_msg,

@@ -287,43 +287,52 @@ class CharityPhotoService:
         if not update_dict and not has_translation_data and file is None:
             raise NoDataForUpdate("No data provided for update.")
 
+        old_image_url = photo.image_url
+        new_saved_path = None
         if file is not None:
-            if photo.image_url and self.image_manager:
-                self.image_manager.delete_image(photo.image_url)
-
             file_name = f"img_{uuid.uuid4().hex[:10]}"
             dest = self.path_builder.get_charity_photo(
                 charity_photo_id=photo_id, file_name=file_name
             )
-            saved_path = await self.image_manager.save_image(file=file, destination=dest)
-            update_dict["image_url"] = self.image_manager.to_media_url(saved_path)
+            new_saved_path = await self.image_manager.save_image(file=file, destination=dest)
+            update_dict["image_url"] = self.image_manager.to_media_url(new_saved_path)
 
-        if update_dict:
-            await self.repo.update_photo(photo_id, update_dict)
+        try:
+            if update_dict:
+                await self.repo.update_photo(photo_id, update_dict)
 
-        if has_translation_data:
-            existing_tr = await self.translation_repo.get_by_photo_id_and_locale(
-                photo_id=photo_id, locale=target_locale
-            )
-            if existing_tr:
-                tr_update = {}
-                if title_val is not None:
-                    tr_update["title"] = title_val
-                if desc_val is not None:
-                    tr_update["description"] = desc_val
-                if tr_update:
-                    await self.translation_repo.update_translation(existing_tr.id, tr_update)
-            else:
-                self.translation_repo.add_translation(
-                    CharityPhotoTranslationInsert(
-                        charity_photo_id=photo_id,
-                        locale=target_locale,
-                        title=title_val,
-                        description=desc_val,
-                    )
+            if has_translation_data:
+                existing_tr = await self.translation_repo.get_by_photo_id_and_locale(
+                    photo_id=photo_id, locale=target_locale
                 )
+                if existing_tr:
+                    tr_update = {}
+                    if title_val is not None:
+                        tr_update["title"] = title_val
+                    if desc_val is not None:
+                        tr_update["description"] = desc_val
+                    if tr_update:
+                        await self.translation_repo.update_translation(existing_tr.id, tr_update)
+                else:
+                    self.translation_repo.add_translation(
+                        CharityPhotoTranslationInsert(
+                            charity_photo_id=photo_id,
+                            locale=target_locale,
+                            title=title_val,
+                            description=desc_val,
+                        )
+                    )
 
-        await self.session.commit()
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            if new_saved_path is not None and self.image_manager:
+                self.image_manager.delete_image(new_saved_path)
+            raise
+
+        # Delete previous image only after new image is validated and DB update committed.
+        if new_saved_path is not None and old_image_url and self.image_manager:
+            self.image_manager.delete_image(old_image_url)
 
         updated = await self.repo.get_by_id(photo_id)
         return self._to_response_dto(updated, locale=target_locale)

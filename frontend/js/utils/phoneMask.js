@@ -91,29 +91,38 @@ function caretAfterDigits(formatted, digitCount) {
   return formatted.length;
 }
 
+export function phoneValue(input) {
+  const raw = typeof input === 'string' ? input : input?.value;
+  const formatted = formatInternationalPhone(raw);
+  return formatted || '';
+}
+
+export function attachPhoneMask(input) {
+  if (!input || !input.dataset) return;
+  if (input.dataset.phoneMaskBound === 'true') return;
+  input.dataset.phoneMaskBound = 'true';
+  input.setAttribute('inputmode', 'tel');
+  input.setAttribute('maxlength', '24');
+
+  if (input.value) {
+    input.value = formatInternationalPhone(input.value);
+  }
+
+  input.addEventListener('input', () => {
+    const prev = input.value;
+    const caret = input.selectionStart ?? prev.length;
+    const digitsBeforeCaret = prev.slice(0, caret).replace(/\D/g, '').length;
+    const formatted = formatInternationalPhone(prev);
+    if (formatted === prev) return;
+    input.value = formatted;
+    const nextCaret = caretAfterDigits(formatted, digitsBeforeCaret);
+    if (typeof input.setSelectionRange === 'function') {
+      input.setSelectionRange(nextCaret, nextCaret);
+    }
+  });
+}
+
 export function bindPhoneMasks(root = document) {
   if (!root?.querySelectorAll) return;
-  root.querySelectorAll('input[type="tel"]').forEach((input) => {
-    if (input.dataset.phoneMaskBound === 'true') return;
-    input.dataset.phoneMaskBound = 'true';
-    input.setAttribute('inputmode', 'tel');
-    input.setAttribute('maxlength', '24');
-
-    if (input.value) {
-      input.value = formatInternationalPhone(input.value);
-    }
-
-    input.addEventListener('input', () => {
-      const prev = input.value;
-      const caret = input.selectionStart ?? prev.length;
-      const digitsBeforeCaret = prev.slice(0, caret).replace(/\D/g, '').length;
-      const formatted = formatInternationalPhone(prev);
-      if (formatted === prev) return;
-      input.value = formatted;
-      const nextCaret = caretAfterDigits(formatted, digitsBeforeCaret);
-      if (typeof input.setSelectionRange === 'function') {
-        input.setSelectionRange(nextCaret, nextCaret);
-      }
-    });
-  });
+  root.querySelectorAll('input[type="tel"]').forEach((input) => attachPhoneMask(input));
 }

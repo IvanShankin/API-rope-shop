@@ -73,9 +73,12 @@ export const ORDER_STATUS_META = {
 };
 
 export const PAYMENT_STATUS_META = {
+  pending: { label: 'Ожидает оплаты', tone: 'warning' },
   unpaid: { label: 'Ожидает оплаты', tone: 'warning' },
   paid: { label: 'Оплачен', tone: 'success' },
   failed: { label: 'Ошибка оплаты', tone: 'danger' },
+  cancelled: { label: 'Отменён', tone: 'danger' },
+  refunded: { label: 'Возвращён', tone: 'info' },
 };
 
 const safeStorage = {
@@ -564,7 +567,127 @@ async function renewCustomerSession() {
   return refreshingCustomer;
 }
 
-async function customerRequest(endpoint, options = {}) {
+const ITEM_TYPE_TO_KIND = {
+  rope_config: 'rope',
+  catalog: 'hardware',
+  service_loop: 'service',
+  service_splice: 'service',
+};
+
+const toNumber = (value, fallback = 0) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+};
+
+const toNullableNumber = (value) => {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+export function normalizeBackendOrderItem(raw) {
+  if (!raw) return null;
+  return {
+    ...raw,
+    kind: ITEM_TYPE_TO_KIND[raw.item_type] || raw.kind || 'hardware',
+    title: raw.title_snapshot ?? raw.title ?? '',
+    image_url: raw.image_url_snapshot ?? raw.image_url ?? null,
+    quantity: Math.max(1, Number(raw.quantity) || 1),
+    base_cost_eur: toNumber(raw.base_cost_eur),
+    extras_cost_eur: toNumber(raw.extras_cost_eur),
+    unit_price_eur: toNumber(raw.unit_price_eur),
+    total_eur: toNumber(raw.total_eur),
+    weight_g: Math.max(0, Number(raw.weight_g) || 0),
+    details: Array.isArray(raw.details_snapshot)
+      ? raw.details_snapshot
+      : (Array.isArray(raw.details) ? raw.details : []),
+    extras: Array.isArray(raw.extras)
+      ? raw.extras.map((ex) => ({
+          ...ex,
+          name: ex.name_snapshot ?? ex.name ?? '',
+          code: ex.code_snapshot ?? ex.code ?? '',
+          billing_type: ex.billing_type_snapshot ?? ex.billing_type ?? '',
+          quantity: Math.max(1, Number(ex.quantity) || 1),
+          unit_price_eur: toNumber(ex.unit_price_eur),
+          total_eur: toNumber(ex.total_eur),
+        }))
+      : [],
+  };
+}
+
+export function normalizeBackendOrder(raw) {
+  if (!raw) return null;
+  const hasItemsArray = Array.isArray(raw.items);
+  const items = hasItemsArray ? raw.items.map(normalizeBackendOrderItem).filter(Boolean) : [];
+  const recipient = raw.customer_account_type === 'b2b' && raw.company_name
+    ? raw.company_name
+    : (raw.customer_name || raw.customer_email || '');
+
+  return {
+    id: raw.id,
+    order_number: raw.order_number,
+    user_id: raw.user_id ?? null,
+    status: raw.status || 'new',
+    payment_status: raw.payment_status || 'pending',
+    locale: raw.locale || 'ger',
+    customer_account_type: raw.customer_account_type || 'b2c',
+    customer_name: raw.customer_name || '',
+    customer_email: raw.customer_email || '',
+    customer_phone: raw.customer_phone || '',
+    company_name: raw.company_name || null,
+    vat_id: raw.vat_id || null,
+    currency: raw.currency || 'EUR',
+    is_urgent: Boolean(raw.is_urgent),
+    has_customer_rope: Boolean(raw.has_customer_rope),
+    is_shipping_estimated: Boolean(raw.is_shipping_estimated),
+    free_shipping_applied: Boolean(raw.free_shipping_applied),
+    free_shipping_threshold_eur: toNullableNumber(raw.free_shipping_threshold_eur),
+    items_count: raw.items_count ?? (hasItemsArray ? items.length : 0),
+    total_quantity: raw.total_quantity ?? items.reduce((s, it) => s + it.quantity, 0),
+    weight_g: Math.max(0, Number(raw.total_weight_g ?? raw.weight_g) || 0),
+    items_weight_g: Math.max(0, Number(raw.items_weight_g) || 0),
+    packaging_weight_g: Math.max(0, Number(raw.packaging_weight_g) || 0),
+    parcels_count: Math.max(0, Number(raw.parcels_count) || 0),
+    subtotal_eur: toNumber(raw.subtotal_eur),
+    urgent_surcharge_eur: toNumber(raw.urgent_surcharge_eur),
+    shipping_eur: toNumber(raw.shipping_eur),
+    vat_rate: toNumber(raw.vat_rate),
+    vat_amount_eur: toNumber(raw.vat_amount_eur),
+    vat_note: raw.vat_note || null,
+    total_eur: toNumber(raw.total_eur),
+    payment_provider: raw.payment_provider || null,
+    payment_session_id: raw.payment_session_id || null,
+    payment_transaction_id: raw.payment_transaction_id || null,
+    transaction_id: raw.payment_transaction_id ?? raw.transaction_id ?? null,
+    paid_at: raw.paid_at || null,
+    can_pay_online: typeof raw.can_pay_online === 'boolean'
+      ? raw.can_pay_online
+      : (raw.payment_status !== 'paid' && raw.status !== 'cancelled'),
+    tracking_number: raw.tracking_number || null,
+    tracking_url: raw.tracking_url || null,
+    shipped_at: raw.shipped_at || null,
+    comment: raw.comment || null,
+    workshop_address: raw.workshop_address_snapshot ?? raw.workshop_address ?? null,
+    shipping_zone_code: raw.shipping_zone_code || null,
+    shipping_zone_name: raw.shipping_zone_name || null,
+    shipping_address: raw.shipping_address || {
+      recipient,
+      email: raw.customer_email || '',
+      phone: raw.customer_phone || '',
+      country_code: raw.shipping_country_code || 'DE',
+      city: raw.shipping_city || '',
+      postal_code: raw.shipping_postal_code || '',
+      street: raw.shipping_street || '',
+    },
+    items,
+    detailsLoaded: hasItemsArray,
+    is_backend: true,
+    created_at: raw.created_at || null,
+    updated_at: raw.updated_at || null,
+  };
+}
+
+export async function customerRequest(endpoint, options = {}) {
   const {
     method = 'GET',
     data = null,
@@ -692,6 +815,8 @@ async function customerRequest(endpoint, options = {}) {
 }
 
 export const customerAuthApi = {
+  request: customerRequest,
+
   isBackendSession() {
     const session = safeStorage.get(STORAGE_KEYS.session);
     return session?.auth_source === 'backend'
@@ -1026,7 +1151,20 @@ export const customerAuthApi = {
     return { ok: true };
   },
 
-  async getOrders() {
+  async getOrders({ status, payment_status, skip = 0, limit = 100 } = {}) {
+    if (this.isBackendSession()) {
+      const qs = new URLSearchParams();
+      if (status) qs.set('status', status);
+      if (payment_status) qs.set('payment_status', payment_status);
+      if (skip) qs.set('skip', String(skip));
+      if (limit) qs.set('limit', String(limit));
+      const query = qs.toString();
+      const res = await customerRequest(
+        `${API_CONFIG.ENDPOINTS.ORDERS_ME}${query ? `?${query}` : ''}`,
+        { requiresAuth: true },
+      );
+      return Array.isArray(res?.items) ? res.items.map(normalizeBackendOrder) : [];
+    }
     await wait(140);
     const current = this.getSession();
     if (!current) throw new Error('Требуется авторизация.');
@@ -1034,12 +1172,32 @@ export const customerAuthApi = {
     return clone(map[current.id] || []);
   },
 
-  async getOrder(orderNumber) {
+  async getOrder(orderIdOrNumber) {
+    if (this.isBackendSession()) {
+      const res = await customerRequest(
+        API_CONFIG.ENDPOINTS.ORDER_ME_DETAIL(orderIdOrNumber),
+        { requiresAuth: true },
+      );
+      return normalizeBackendOrder(res);
+    }
     const orders = await this.getOrders();
-    return orders.find((o) => o.order_number === orderNumber) || null;
+    return orders.find((o) => o.order_number === orderIdOrNumber || String(o.id) === String(orderIdOrNumber)) || null;
+  },
+
+  async createOrder(payload = {}, { locale } = {}) {
+    const qs = locale ? `?locale=${encodeURIComponent(locale)}` : '';
+    const res = await customerRequest(`${API_CONFIG.ENDPOINTS.ORDERS}${qs}`, {
+      method: 'POST',
+      data: payload,
+      requiresAuth: true,
+    });
+    return normalizeBackendOrder(res);
   },
 
   async payOrderDemo(orderNumber) {
+    if (this.isBackendSession()) {
+      throw new Error('Онлайн-оплата через Stripe Checkout скоро будет подключена.');
+    }
     await wait(550);
     const current = this.getSession();
     if (!current) throw new Error('Требуется авторизация.');

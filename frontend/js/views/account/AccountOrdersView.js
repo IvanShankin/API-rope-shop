@@ -14,15 +14,57 @@ function statusItem(meta) {
   return `<span class="order-status order-status--${meta.tone}">${escapeHtml(t(meta.label))}</span>`;
 }
 
-function renderOrderDetail(order) {
+function renderOrderDetail(order, model = null) {
   const execMeta = ORDER_STATUS_META[order.status] || { label: order.status, tone: 'info' };
   const payMeta = PAYMENT_STATUS_META[order.payment_status] || { label: order.payment_status, tone: 'info' };
   const addr = order.shipping_address || {};
+  const canPay = typeof order.can_pay_online === 'boolean'
+    ? order.can_pay_online
+    : (order.payment_status !== 'paid' && order.status !== 'cancelled');
   const kindLabels = {
     rope: t('Канат с заделками'),
     hardware: t('Готовое изделие / фурнитура'),
     service: t('Услуга сращивания'),
   };
+
+  if (model?.orderDetailLoading) {
+    return `
+      <div class="order-detail">
+        <button type="button" class="order-text-link order-detail__back" data-order-back>
+          ${t('← К списку заказов')}
+        </button>
+        <div class="order-detail__header">
+          <div>
+            <h2 class="account-panel__title">${escapeHtml(order.order_number)}</h2>
+            <p class="account-panel__subtitle">${t('Загрузка деталей заказа…')}</p>
+          </div>
+        </div>
+        <div class="order-list" aria-busy="true">
+          <div class="order-skeleton-row" aria-hidden="true"></div>
+          <div class="order-skeleton-row" aria-hidden="true"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (model?.orderDetailError) {
+    return `
+      <div class="order-detail">
+        <button type="button" class="order-text-link order-detail__back" data-order-back>
+          ${t('← К списку заказов')}
+        </button>
+        <div class="order-detail__header">
+          <div>
+            <h2 class="account-panel__title">${escapeHtml(order.order_number)}</h2>
+          </div>
+        </div>
+        <div class="auth-alert auth-alert--error" role="alert" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+          <span>${escapeHtml(model.orderDetailError)}</span>
+          <button type="button" class="order-text-link" data-retry-order-detail="${escapeHtml(order.order_number)}">${t('Повторить')}</button>
+        </div>
+      </div>
+    `;
+  }
 
   return `
     <div class="order-detail">
@@ -41,7 +83,7 @@ function renderOrderDetail(order) {
         </div>
       </div>
 
-      ${order.payment_status !== 'paid' ? `
+      ${canPay ? `
         <div class="order-detail__callout order-detail__callout--warning">
           <div>
             <p class="order-detail__callout-title">${t('Заказ ожидает 100% предоплаты')}</p>
@@ -90,6 +132,9 @@ function renderOrderDetail(order) {
             const specsLine = Array.isArray(item.details) && item.details.length
               ? item.details.map((d) => `${t(d.label)}: ${d.value}`).join(' · ')
               : '';
+            const extrasLine = Array.isArray(item.extras) && item.extras.length
+              ? item.extras.map((ex) => `${escapeHtml(ex.name_snapshot ?? ex.name ?? '')} × ${Math.max(1, Number(ex.quantity) || 1)} (${formatEur(ex.total_eur)})`).join(' · ')
+              : '';
             const kickerParts = [kindLabels[item.kind] || '', formatWeight(item.weight_g)].filter(Boolean);
             return `
               <article class="order-item">
@@ -98,6 +143,7 @@ function renderOrderDetail(order) {
                     <div class="order-item__kicker">${escapeHtml(kickerParts.join(' · '))}</div>
                     <h4 class="order-item__title">${escapeHtml(item.title)}</h4>
                     ${specsLine ? `<p class="order-item__specs">${escapeHtml(specsLine)}</p>` : ''}
+                    ${extrasLine ? `<p class="order-item__specs">${t('Доп. опции')}: ${extrasLine}</p>` : ''}
                   </div>
                   <div class="order-item__price">
                     ${formatEur(item.total_eur)}
@@ -128,6 +174,9 @@ function renderOrderDetail(order) {
           <h3 class="order-info-card__title">${t('Оплата и итог')}</h3>
           <div class="order-info-list">
             <div class="order-info-row"><span>${t('Товары и услуги')}</span><strong>${formatEur(order.subtotal_eur)}</strong></div>
+            ${Number(order.urgent_surcharge_eur) > 0 ? `
+              <div class="order-info-row"><span>${t('Срочное изготовление')}</span><strong>${formatEur(order.urgent_surcharge_eur)}</strong></div>
+            ` : ''}
             <div class="order-info-row">
               <span>${t('Доставка DHL')}</span>
               <strong>${order.shipping_eur === 0 ? t('Бесплатно (€0)') : formatEur(order.shipping_eur)}</strong>
@@ -149,7 +198,7 @@ function renderOrderDetail(order) {
 
 export function renderAccountOrders(model) {
   const selected = model.getSelectedOrder();
-  if (selected) return renderOrderDetail(selected);
+  if (selected) return renderOrderDetail(selected, model);
 
   if (model.ordersLoading) {
     return `
@@ -226,9 +275,13 @@ export function renderAccountOrders(model) {
         ${filtered.map((order) => {
           const execMeta = ORDER_STATUS_META[order.status] || { label: order.status, tone: 'info' };
           const payMeta = PAYMENT_STATUS_META[order.payment_status] || { label: order.payment_status, tone: 'info' };
+          const itemsCount = order.items_count ?? (Array.isArray(order.items) ? order.items.length : 0);
+          const canPay = typeof order.can_pay_online === 'boolean'
+            ? order.can_pay_online
+            : (order.payment_status !== 'paid' && order.status !== 'cancelled');
           const metaParts = [
             formatDate(order.created_at),
-            `${order.items.length} ${t('поз.')}`,
+            `${itemsCount} ${t('поз.')}`,
             `${t('Доставка DHL')}: ${order.shipping_eur === 0 ? t('Бесплатно') : formatEur(order.shipping_eur)}`,
           ];
           if (order.tracking_number) metaParts.push(`DHL ${order.tracking_number}`);
@@ -246,7 +299,7 @@ export function renderAccountOrders(model) {
               <div class="order-card__meta">
                 <div class="order-card__total">${formatEur(order.total_eur)}</div>
                 <div class="order-card__actions">
-                  ${order.payment_status !== 'paid' ? `
+                  ${canPay ? `
                     <button type="button" class="shop-btn shop-btn--primary" data-open-pay="${escapeHtml(order.order_number)}">
                       ${t('Оплатить онлайн')}
                     </button>

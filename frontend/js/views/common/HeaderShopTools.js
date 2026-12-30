@@ -1,3 +1,4 @@
+import { cartApi } from '../../api/cartApi.js';
 import { customerAuthApi } from '../../api/customerAuthApi.js';
 import { getLanguage } from '../../i18n/locale.js';
 import { translate } from '../../i18n/translate.js';
@@ -112,4 +113,5 @@ export function initHeaderShopTools(root = document.querySelector('.header')) {
   window.addEventListener('rpl:auth-change', sync);
   window.addEventListener('rpl:cart-change', sync);
   sync();
+  cartApi.fetchCount().catch(() => {});
 }

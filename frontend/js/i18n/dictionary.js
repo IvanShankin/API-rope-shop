@@ -596,6 +596,33 @@ export const dictionary = [
 ["Загрузить пример", "Load sample", "Beispiel laden", "Načíst ukázku", "Charger un exemple"],
 ["После оплаты вы получите адрес мастерской в Гамбурге и номер заказа для отправки вашего каната.", "After payment you will receive our Hamburg workshop address and order number to send your rope.", "Nach Zahlung erhalten Sie unsere Werkstattadresse in Hamburg und die Bestellnummer für Ihr Seil.", "Po zaplacení obdržíte adresu dílny v Hamburku a číslo objednávky pro zaslání lana.", "Après paiement, vous recevrez l’adresse de l’atelier à Hambourg et le numéro de commande pour votre cordage."],
 ["← Каталог", "← Catalogue", "← Katalog", "← Katalog", "← Catalogue"],
+
+// Backend orders & checkout
+["Возвращён", "Refunded", "Erstattet", "Vráceno", "Remboursé"],
+["Загрузка деталей заказа…", "Loading order details…", "Bestelldetails werden geladen…", "Načítání detailu objednávky…", "Chargement des détails de la commande…"],
+["Не удалось загрузить детали заказа. Попробуйте ещё раз.", "Failed to load order details. Please try again.", "Bestelldetails konnten nicht geladen werden. Bitte versuchen Sie es erneut.", "Nepodařilo se načíst detail objednávky. Zkuste to znovu.", "Impossible de charger les détails de la commande. Veuillez réessayer."],
+["Доп. опции", "Extras", "Extras", "Doplňky", "Options"],
+["Онлайн-оплата", "Online payment", "Online-Zahlung", "Online platba", "Paiement en ligne"],
+["Подключение Stripe Checkout в процессе. После активации оплата заказа будет происходить на защищённой странице провайдера.", "Stripe Checkout integration is in progress. Once enabled, payment will take place on the provider's secure page.", "Die Stripe-Checkout-Integration ist in Arbeit. Nach der Aktivierung erfolgt die Zahlung auf der sicheren Seite des Anbieters.", "Integrace Stripe Checkout právě probíhá. Po aktivaci proběhne platba na zabezpečené stránce poskytovatele.", "L’intégration Stripe Checkout est en cours. Une fois activée, le paiement s’effectuera sur la page sécurisée du prestataire."],
+["Позиция недоступна для заказа.", "This item is unavailable for order.", "Dieser Artikel ist nicht bestellbar.", "Tato položka není k dispozici k objednání.", "Cet article n’est pas disponible à la commande."],
+["Оформление заказа", "Checkout", "Kasse", "Dokončení objednávky", "Finaliser la commande"],
+["Войдите в личный кабинет, чтобы оформить заказ.", "Please sign in to your account to place an order.", "Bitte melden Sie sich in Ihrem Konto an, um eine Bestellung aufzugeben.", "Pro dokončení objednávky se přihlaste do svého účtu.", "Veuillez vous connecter à votre compte pour passer commande."],
+["Индекс", "Postal code", "PLZ", "PSČ", "Code postal"],
+["Комментарий к заказу", "Order comment", "Bestellkommentar", "Poznámka k objednávce", "Commentaire de commande"],
+["Оформляем заказ…", "Placing order…", "Bestellung wird aufgegeben…", "Odesílání objednávky…", "Validation de la commande…"],
+["Подтвердить заказ", "Confirm order", "Bestellung bestätigen", "Potvrdit objednávku", "Confirmer la commande"],
+["Загрузка…", "Loading…", "Wird geladen…", "Načítání…", "Chargement…"],
+["Не удалось загрузить корзину.", "Failed to load cart.", "Warenkorb konnte nicht geladen werden.", "Nepodařilo se načíst košík.", "Impossible de charger le panier."],
+["Не удалось обновить корзину.", "Failed to update cart.", "Warenkorb konnte nicht aktualisiert werden.", "Nepodařilo se aktualizovat košík.", "Impossible de mettre à jour le panier."],
+["Не удалось оформить заказ. Проверьте данные и попробуйте ещё раз.", "Failed to place order. Please check your details and try again.", "Die Bestellung konnte nicht aufgegeben werden. Bitte prüfen Sie Ihre Angaben und versuchen Sie es erneut.", "Objednávku se nepodařilo odeslat. Zkontrolujte údaje a zkuste to znovu.", "Impossible de passer la commande. Vérifiez vos coordonnées et réessayez."],
+["Онлайн-оплата через Stripe Checkout скоро будет подключена.", "Online payment via Stripe Checkout will be available soon.", "Online-Zahlung über Stripe Checkout wird bald verfügbar sein.", "Online platba přes Stripe Checkout bude brzy dostupná.", "Le paiement en ligne via Stripe Checkout sera bientôt disponible."],
+["В т.ч. MwSt.", "Incl. VAT", "Inkl. MwSt.", "Vč. DPH", "TVA incl."],
+["В корзину", "Add to cart", "In den Warenkorb", "Do košíku", "Ajouter au panier"],
+["Добавить в корзину", "Add to cart", "In den Warenkorb", "Přidat do košíku", "Ajouter au panier"],
+["Добавляем…", "Adding…", "Wird hinzugefügt…", "Přidávání…", "Ajout en cours…"],
+["Добавлено в корзину", "Added to cart", "Zum Warenkorb hinzugefügt", "Přidáno do košíku", "Ajouté au panier"],
+["Перейти в корзину", "Go to cart", "Zum Warenkorb", "Přejít do košíku", "Voir le panier"],
+["Не удалось добавить в корзину", "Failed to add to cart", "Konnte nicht zum Warenkorb hinzugefügt werden", "Nepodařilo se přidat do košíku", "Impossible d’ajouter au panier"],
 ];
 
 // Entire UI messages only; placeholders are text and are never interpreted as HTML.

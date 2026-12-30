@@ -38,7 +38,8 @@ export class ServiceConfiguratorView {
           <label class="check check--light"><input class="check__input" type="checkbox" name="consent" required><span class="check__box"></span><span>Согласен(-на) на обработку данных для ответа на заявку <a href="/legal/?document=privacy" lang="de">Datenschutz</a></span></label>
         </fieldset>
         <button class="button button--ghost button--small" type="button" data-price-retry hidden>Обновить цену</button>
-        <button class="button button--dark" type="submit" disabled>Отправить на проверку</button>
+        <button class="button button--dark" type="button" data-service-add-cart style="width:100%;margin-top:16px;" disabled>${esc(t('Добавить в корзину'))}</button>
+        <button class="button button--dark" type="submit" style="width:100%;margin-top:10px;" disabled>Отправить на проверку</button>
       </div>`;
     attachPhoneMask(this.form.elements.phone);
     this.status = document.createElement('p');
@@ -52,7 +53,7 @@ export class ServiceConfiguratorView {
     this.retry.hidden = true;
   }
 
-  bind({ change, submit, retry, priceRetry }) {
+  bind({ change, submit, retry, priceRetry, addToCart }) {
     const options = { signal: this.abort.signal };
     this.form.addEventListener('input', event => {
       const el = event.target;
@@ -65,6 +66,7 @@ export class ServiceConfiguratorView {
     }, options);
     this.retry.addEventListener('click', retry, options);
     this.form.querySelector('[data-price-retry]').addEventListener('click', priceRetry, options);
+    this.form.querySelector('[data-service-add-cart]')?.addEventListener('click', () => addToCart?.(), options);
   }
 
   statusMessage(state, message = '') {
@@ -111,6 +113,15 @@ export class ServiceConfiguratorView {
     this.setBusy(this.busy, this.sent);
   }
 
+  setCartBusy(busy = false) {
+    this.cartBusy = Boolean(busy);
+    const cartBtn = this.form.querySelector('[data-service-add-cart]');
+    if (cartBtn) {
+      cartBtn.disabled = this.cartBusy || Boolean(this.busy) || !this.valid;
+      cartBtn.textContent = this.cartBusy ? t('Добавляем…') : t('Добавить в корзину');
+    }
+  }
+
   setBusy(busy = false, sent = false) {
     this.busy = busy; this.sent = sent;
     this.form.querySelector('[data-service-fields]').disabled = busy || sent;
@@ -118,6 +129,10 @@ export class ServiceConfiguratorView {
     const button = this.form.querySelector('[type=submit]');
     button.disabled = busy || sent || !this.valid;
     button.textContent = sent ? 'Заявка отправлена' : busy ? 'Отправляем…' : 'Отправить на проверку';
+    const cartBtn = this.form.querySelector('[data-service-add-cart]');
+    if (cartBtn) {
+      cartBtn.disabled = Boolean(this.cartBusy) || busy || !this.valid;
+    }
   }
 
   destroy() { this.abort.abort(); }

@@ -1,4 +1,5 @@
 import { BaseController } from './BaseController.js';
+import { cartApi } from '../api/cartApi.js';
 import { customerAuthApi } from '../api/customerAuthApi.js';
 import { AuthView } from '../views/account/AuthView.js';
 import { getLanguage } from '../i18n/locale.js';
@@ -78,6 +79,7 @@ export class CustomerAuthController extends BaseController {
       this.render();
       try {
         const result = await customerAuthApi.exchangeGoogleCode(googleCode);
+        await cartApi.mergeCart().catch((err) => log.warn('Cart merge failed', err));
         window.location.replace(this.safeNextUrl(result.next_url || this.nextUrl));
         return;
       } catch (err) {
@@ -200,6 +202,7 @@ export class CustomerAuthController extends BaseController {
     try {
       if (action === 'login') {
         await customerAuthApi.login({ email: data.email, password: data.password });
+        await cartApi.mergeCart().catch((err) => log.warn('Cart merge failed', err));
         window.location.href = this.nextUrl;
         return;
       }
@@ -224,6 +227,7 @@ export class CustomerAuthController extends BaseController {
           company_website: data.company_website,
           captcha_token: captchaToken,
         });
+        await cartApi.mergeCart().catch((err) => log.warn('Cart merge failed', err));
         window.location.href = this.nextUrl;
         return;
       }

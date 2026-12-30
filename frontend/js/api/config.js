@@ -24,10 +24,23 @@ export const API_CONFIG = {
     USERS_ME: '/users/me',
     USERS_CHANGE_PASSWORD: '/users/change-password',
 
-    // Заявки и заказы
+    // Заявки, корзина и заказы
     QUOTE_REQUESTS: '/quote_requests',
     QUOTE_CALCULATE: '/quote_requests/calculate',
     QUOTE_REQUEST_DETAIL: (id) => `/quote_requests/${id}`,
+
+    CART: '/cart',
+    CART_COUNT: '/cart/count',
+    CART_ITEMS: '/cart/items',
+    CART_ITEM_DETAIL: (id) => `/cart/items/${id}`,
+    CART_MERGE: '/cart/merge',
+
+    ORDERS: '/orders',
+    ORDERS_ME: '/orders/me',
+    ORDER_ME_DETAIL: (id) => `/orders/me/${id}`,
+    ORDERS_ADMIN: '/orders/admin',
+    ORDER_ADMIN_DETAIL: (id) => `/orders/admin/${id}`,
+    ORDER_ADMIN_STATUS: (id) => `/orders/admin/${id}/status`,
   },
 
   // Ключи локального хранилища

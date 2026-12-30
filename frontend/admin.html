@@ -74,6 +74,7 @@
 
       <nav class="sidebar__nav" aria-label="Управление сайтом">
         <p class="admin-navigation-label">Заказы</p>
+        <button class="sidebar__tab" type="button" data-panel="orders">Заказы</button>
         <button class="sidebar__tab sidebar__tab--active" type="button" data-panel="requests">Заявки покупателей</button>
         <button class="sidebar__tab" type="button" data-panel="shipping">Доставка и тарифы</button>
         <p class="admin-navigation-label">Каталог</p>
@@ -118,6 +119,7 @@
         <div data-color-editor></div>
       </section>
 
+      <section class="panel" id="panel-orders" aria-labelledby="orders-title" hidden></section>
       <section class="panel" id="panel-requests" aria-labelledby="requests-title" hidden>
         <header class="panel__head">
           <div class="panel__heading"><h1 class="panel__title" id="requests-title">Заявки</h1></div>

@@ -396,6 +396,33 @@ export class ConfiguratorModel extends BaseModel {
   }
 
   /**
+   * Сформировать DTO для добавления в серверную корзину POST /cart/items
+   */
+  toCartItemPayload() {
+    if (!this.hasValidSelection()) {
+      throw new Error('Проверьте выбор троса, диаметра, цвета, количество и размеры петель.');
+    }
+    const extraIds = Array.from(this.state.selectedExtraIds)
+      .map((id) => Number(id))
+      .filter((id) => id > 0)
+      .sort((a, b) => a - b);
+    return {
+      item_type: 'rope_config',
+      product_id: Number(this.state.selectedProductId),
+      color_id: Number(this.state.selectedColorId),
+      diameter_mm: Number(this.state.diameterMm),
+      length_m: Number(this.state.lengthM),
+      quantity: Number(this.state.quantity),
+      end_a_type_id: this.state.endA.spliceTypeId != null ? Number(this.state.endA.spliceTypeId) : null,
+      end_a_eye_size_cm: this.isLoopOrSplice(this.state.endA.typeCode) ? Number(this.state.endA.eyeSizeCm) : null,
+      end_b_type_id: this.state.endB.spliceTypeId != null ? Number(this.state.endB.spliceTypeId) : null,
+      end_b_eye_size_cm: this.isLoopOrSplice(this.state.endB.typeCode) ? Number(this.state.endB.eyeSizeCm) : null,
+      extra_ids: extraIds,
+      is_urgent: Boolean(this.state.isUrgent),
+    };
+  }
+
+  /**
    * Сформировать DTO для отправки в POST /quote_requests
    */
   toQuoteRequestPayload() {

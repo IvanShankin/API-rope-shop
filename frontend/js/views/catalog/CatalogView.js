@@ -39,8 +39,8 @@ function categoryPrice(products) {
 function finishedPrices(product) {
   if (!product.variants.length) return '<p>Цена пока не указана.</p>';
   return `<div class="product__table-wrap"><table class="product__table">
-    <thead><tr><th class="product__cell">Вариант</th><th class="product__cell product__cell--price">Цена, €/${priceUnit(product)}</th></tr></thead>
-    <tbody>${product.variants.map(v => `<tr><td class="product__cell">${esc(v.variant_name)}</td><td class="product__cell product__cell--price">${esc(v.price)}</td></tr>`).join('')}</tbody>
+    <thead><tr><th class="product__cell">Вариант</th><th class="product__cell product__cell--price">Цена, €/${priceUnit(product)}</th><th class="product__cell" aria-label="${esc(translate('В корзину'))}"></th></tr></thead>
+    <tbody>${product.variants.map(v => `<tr><td class="product__cell">${esc(v.variant_name)}</td><td class="product__cell product__cell--price">${esc(v.price)}</td><td class="product__cell">${Number(v.id) > 0 ? `<button type="button" class="button button--primary button--small" data-add-to-cart data-product-id="${Number(product.product_id)}" data-variant-id="${Number(v.id)}" data-product-name="${esc(product.name)}">${esc(translate('В корзину'))}</button>` : ''}</td></tr>`).join('')}</tbody>
   </table></div>`;
 }
 
@@ -248,8 +248,8 @@ export class CatalogView extends BaseView {
           <h2 class="product__title">${esc(product.name)}</h2>
           <p class="product__text">${esc(product.description)}</p>
           ${product.product_type === 'finished_product' ? finishedPrices(product) : `<div class="product__table-wrap"><table class="product__table">
-            <thead><tr class="product__row product__row--head"><th class="product__cell">Диаметр, мм</th><th class="product__cell">Нагрузка, daN</th><th class="product__cell">Вес, г/м</th><th class="product__cell product__cell--price">Цена, €/м</th></tr></thead>
-            <tbody>${product.variants.map((variant) => `<tr class="product__row"><td class="product__cell product__cell--key">${esc(variant.diameter_mm)}</td><td class="product__cell">${esc(variant.breaking_load_dan ?? '—')}</td><td class="product__cell">${esc(variant.weight_g_per_m ?? '—')}</td><td class="product__cell product__cell--price">${esc(variant.price_per_meter)}</td></tr>`).join('')}</tbody>
+            <thead><tr class="product__row product__row--head"><th class="product__cell">Диаметр, мм</th><th class="product__cell">Нагрузка, daN</th><th class="product__cell">Вес, г/м</th><th class="product__cell product__cell--price">Цена, €/м</th><th class="product__cell" aria-label="${esc(translate('В корзину'))}"></th></tr></thead>
+            <tbody>${product.variants.map((variant) => `<tr class="product__row"><td class="product__cell product__cell--key">${esc(variant.diameter_mm)}</td><td class="product__cell">${esc(variant.breaking_load_dan ?? '—')}</td><td class="product__cell">${esc(variant.weight_g_per_m ?? '—')}</td><td class="product__cell product__cell--price">${esc(variant.price_per_meter)}</td><td class="product__cell">${Number(variant.id) > 0 ? `<button type="button" class="button button--primary button--small" data-add-to-cart data-product-id="${Number(product.product_id)}" data-variant-id="${Number(variant.id)}" data-length-m="1" data-product-name="${esc(product.name)}">${esc(translate('В корзину'))}</button>` : ''}</td></tr>`).join('')}</tbody>
           </table></div>
           ${product.variants.length && product.has_configurator !== false ? `<a class="button button--primary" href="/configurator/?product=${Number(product.product_id)}">Собрать трос</a>` : product.variants.length ? '' : '<p>Нет доступных диаметров.</p>'}`}
         </div>

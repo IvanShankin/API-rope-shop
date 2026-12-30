@@ -1,4 +1,4 @@
-const sections = ['requests', 'shipping', 'catalog', 'groups', 'colors', 'configurator', 'content', 'gallery', 'reviews', 'contacts', 'settings'];
+const sections = ['orders', 'requests', 'shipping', 'catalog', 'groups', 'colors', 'configurator', 'content', 'gallery', 'reviews', 'contacts', 'settings'];
 // Раздел по умолчанию: админка открывается на заявках покупателей.
 const DEFAULT_SECTION = 'requests';
 const idValue = value => /^\d+$/.test(String(value || '')) && Number(value) > 0 ? String(value) : '';
@@ -28,6 +28,7 @@ export class AdminNavigation {
     this.controllers = { catalog: admin.productsController, groups: admin.groupsController,
       colors: admin.colorsController, configurator: admin.configController,
       ...(admin.contentController?{content:admin.contentController,gallery:admin.galleryController,reviews:admin.reviewsController,contacts:admin.contactsController,settings:admin.settingsController}:{}),
+      ...(admin.ordersController?{orders:admin.ordersController}:{}),
       ...(admin.shippingController?{shipping:admin.shippingController}:{}) };
     this.events = new AbortController();
     this.section = null;
@@ -102,6 +103,7 @@ export class AdminNavigation {
       return;
     }
     const form = panel.querySelector('[data-settings-form]')
+      || panel.querySelector('[data-order-edit]')
       || panel.querySelector('[data-shipping-form]')
       || panel.querySelector('[data-color-form]')
       || panel.querySelector('[data-contacts-form]')
@@ -120,7 +122,7 @@ export class AdminNavigation {
   editorTarget() {
     const panel = this.panel();
     if (!panel) return null;
-    for (const selector of ['[data-product-editor]', '[data-color-editor]', '[data-shipping-editor]', '[data-config-editor]', '[data-content-editor]', '[data-request-content]']) {
+    for (const selector of ['[data-product-editor]', '[data-color-editor]', '[data-order-editor]', '[data-shipping-editor]', '[data-config-editor]', '[data-content-editor]', '[data-request-content]']) {
       const target = panel.querySelector(selector);
       if (target && !target.hidden && target.children.length) return target;
     }
@@ -154,6 +156,7 @@ export class AdminNavigation {
     if(!controller&&section!=='requests')return this.routeFor(DEFAULT_SECTION);
     if (section === 'catalog') return { section, record: idValue(controller.product?.product_id) };
     if (section === 'colors') return { section, record: idValue(controller.color?.id) };
+    if (section === 'orders') return { section, record: idValue(controller.order?.id) };
     if (section === 'shipping') return { section, record: idValue(controller.zone?.id) };
     if (section === 'requests') return { section, record: idValue(this.admin.view.requestId) };
     return { section, type: controller.section, record: idValue(controller.item?.product_id ?? controller.item?.id) };

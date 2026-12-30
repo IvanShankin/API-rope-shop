@@ -85,6 +85,26 @@ export class ServiceConfiguratorModel {
     };
   }
 
+  toCartItemPayload() {
+    const err = this.localError();
+    if (err) throw new Error(err);
+    const s = this.state;
+    const extraIds = [...s.extras]
+      .map((id) => Number(id))
+      .filter((id) => id > 0)
+      .sort((a, b) => a - b);
+    return {
+      item_type: this.type === 'loop_only' ? 'service_loop' : 'service_splice',
+      splice_type_id: Number(s.service),
+      splice_material_id: Number(s.material),
+      diameter_mm: Number(s.diameter),
+      eye_size_cm: this.needsEye() ? Number(s.eye) : null,
+      quantity: Number(s.quantity),
+      extra_ids: extraIds,
+      is_urgent: Boolean(s.urgent),
+    };
+  }
+
   payload(customer) {
     const payload = this.calcPayload();
     if (!payload || this.summary().status !== 'ready') throw new Error(this.localError() || 'Дождитесь расчёта стоимости.');

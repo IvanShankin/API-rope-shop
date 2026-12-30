@@ -789,19 +789,19 @@ const EXPECTED_GOOGLE_I18N_KEYS = [
   const localHtml = renderAccountSecurity({ user: { has_password: true, google_linked: false }, securityAlert: null });
   assert.equal(localHtml.includes('data-security-form'), true);
   assert.equal(localHtml.includes('/auth/?mode=forgot'), false);
-  assert.equal(localHtml.includes('account-type-pill'), false);
+  assert.equal(localHtml.includes('order-status--success'), false);
 
   // State 2: Google-only account (no local password)
   const googleOnlyHtml = renderAccountSecurity({ user: { has_password: false, google_linked: true }, securityAlert: null });
   assert.equal(googleOnlyHtml.includes('data-security-form'), false);
   assert.equal(googleOnlyHtml.includes('/auth/?mode=forgot&switch=1'), true);
-  assert.equal(googleOnlyHtml.includes('account-type-pill'), true);
+  assert.equal(googleOnlyHtml.includes('order-status--success'), true);
 
   // State 3: Google + local password
   const hybridHtml = renderAccountSecurity({ user: { has_password: true, google_linked: true }, securityAlert: null });
   assert.equal(hybridHtml.includes('data-security-form'), true);
   assert.equal(hybridHtml.includes('/auth/?mode=forgot'), false);
-  assert.equal(hybridHtml.includes('account-type-pill'), true);
+  assert.equal(hybridHtml.includes('order-status--success'), true);
 
   // 7. i18n completeness for Google OAuth and email auth strings (5 non-empty languages: ru, en, de, cs, fr)
   const dictMap = new Map(dictionary.map((row) => [row[0], row]));

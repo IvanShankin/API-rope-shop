@@ -2,7 +2,6 @@ __pycache__/
 *.pyc
 .idea/
 .venv/
-.media/
 
 *.log
 .env
@@ -12,7 +11,7 @@ __pycache__/
 !.example.env
 !.example.test.env
 
-# локальные креды и рантайм-медиа
+# пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅ пїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅ-пїЅпїЅпїЅпїЅпїЅ
 ADMIN_CREDENTIALS.txt
 media/
 
@@ -23,3 +22,10 @@ package.json
 package-lock.json
 
 reports/
+# Security: keys, certificates, DB dumps, backups
+*.pem
+*.key
+*.sql
+*.sql.gz
+*.dump
+backups/

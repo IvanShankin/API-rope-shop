@@ -3,6 +3,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
 
 from src.modules.base.database_model import Language
+from src.modules.base.exception import ValidationError as AppValidationError
 from src.modules.charity_photos.depends import get_charity_photo_service
 from src.modules.charity_photos.models_dto import (
     CharityPhotoResponseDTO,
@@ -161,17 +162,20 @@ async def update_charity_photo(
     if "application/json" in content_type:
         try:
             body = await request.json()
-            if isinstance(body, dict):
-                if title is None and "title" in body:
-                    title = body["title"]
-                if description is None and "description" in body:
-                    description = body["description"]
-                if is_active is None and "is_active" in body:
-                    is_active = body["is_active"]
-                if locale is None and "locale" in body:
-                    locale = Language(body["locale"])
         except Exception:
-            pass
+            raise AppValidationError("Invalid JSON payload.") from None
+        if isinstance(body, dict):
+            if title is None and "title" in body:
+                title = body["title"]
+            if description is None and "description" in body:
+                description = body["description"]
+            if is_active is None and "is_active" in body:
+                is_active = body["is_active"]
+            if locale is None and "locale" in body:
+                try:
+                    locale = Language(body["locale"])
+                except ValueError:
+                    raise AppValidationError("Unsupported locale value.") from None
 
     data_dict = {}
     if title is not None:
@@ -182,7 +186,10 @@ async def update_charity_photo(
         data_dict["locale"] = locale
     if is_active is not None:
         data_dict["is_active"] = is_active
-    data = UpdateCharityPhotoRequestDTO(**data_dict) if data_dict else None
+    try:
+        data = UpdateCharityPhotoRequestDTO(**data_dict) if data_dict else None
+    except ValueError:
+        raise AppValidationError("Invalid photo update payload.") from None
 
     return await service.update_photo(photo_id=photo_id, data=data, file=file, locale=locale)
 

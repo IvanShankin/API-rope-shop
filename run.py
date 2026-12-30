@@ -15,6 +15,7 @@
     --local  — запуск локального стека с фронтендом и nginx (docker-compose.local.yaml)
     (по умолчанию используется docker-compose.yaml)
 """
+import os
 import secrets
 import socket
 import subprocess
@@ -78,19 +79,26 @@ def ensure_env_file():
     # Генерируем уникальные пароли
     secret_key = generate_secret(32)
     db_password = generate_secret(16)
+    redis_password = generate_secret(16)
     admin_password = generate_secret(12)
 
     # Подставляем вместо заглушек
     content = (
         content.replace("__SECRET_KEY__", secret_key)
         .replace("__DB_PASSWORD__", db_password)
+        .replace("__REDIS_PASSWORD__", redis_password)
         .replace("__ADMIN_PASSWORD__", admin_password)
         .replace("your_secret_key_here", secret_key)
         .replace("your_db_password", db_password)
+        .replace("your_redis_password_here", redis_password)
         .replace("your_secure_admin_password_here", admin_password)
     )
 
     ENV_FILE.write_text(content, encoding="utf-8")
+    try:
+        os.chmod(ENV_FILE, 0o600)
+    except OSError:
+        pass
 
     # Сохраняем пароль админа в понятный файл для разработчика/заказчика
     creds_file = ROOT_DIR / "ADMIN_CREDENTIALS.txt"
@@ -105,6 +113,10 @@ def ensure_env_file():
         "Внимание: не передавайте этот файл третьим лицам.\n"
     )
     creds_file.write_text(creds_content, encoding="utf-8")
+    try:
+        os.chmod(creds_file, 0o600)
+    except OSError:
+        pass
 
     print("[+] Файл .env успешно создан!")
     print(f"[+] Учетные данные админа сохранены в: {creds_file.name}")
@@ -293,7 +305,10 @@ def migrate():
 
 
 def seed():
-    """Наполнение базы данных тестовыми данными."""
+    """Наполнение базы данных тестовыми данными (запрещено с флагом --prod)."""
+    if "--prod" in sys.argv[1:]:
+        print("[!] ОШИБКА: Команда seed запрещена в режиме --prod (она очищает базу данных).")
+        sys.exit(1)
     check_docker()
     compose_cmd = get_compose_cmd()
     print("[*] Генерация тестовых данных...")

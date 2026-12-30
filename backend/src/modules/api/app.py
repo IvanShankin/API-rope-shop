@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -137,17 +138,48 @@ def init_fastapi_app() -> FastAPI:
     app.state.config = config
     app.state.limiter = limiter
 
-    app.mount(
-        "/media",
-        StaticFiles(directory=config.paths.media),
-        name="media",
-    )
+    if not is_prod:
+        app.mount(
+            "/media",
+            StaticFiles(directory=config.paths.media),
+            name="media",
+        )
 
     register_exception_handlers(app=app)
     _include_middlewares(app=app, config=config)
     _include_routers(app=app)
 
     return app
+
+
+logger = logging.getLogger(__name__)
+_CLEANUP_INTERVAL_SECONDS = 6 * 60 * 60
+
+
+async def _periodic_cleanup_loop(config: Config) -> None:
+    """Periodically deletes expired guest carts and expired refresh tokens."""
+    from src.modules.cart.repository import CartRepository
+    from src.modules.refresh_tokens.repository import RefreshTokenRepository
+
+    while True:
+        try:
+            async with config.db_connection.session_local() as session:
+                cart_repo = CartRepository(session=session)
+                token_repo = RefreshTokenRepository(session=session)
+                deleted_carts = await cart_repo.delete_expired_guest_carts()
+                deleted_tokens = await token_repo.delete_expires_tokens()
+                await session.commit()
+                if deleted_carts or deleted_tokens:
+                    logger.info(
+                        "Periodic cleanup removed %s expired guest carts and %s expired refresh tokens.",
+                        deleted_carts,
+                        len(deleted_tokens),
+                    )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.error("Periodic cleanup failed: %s", type(exc).__name__)
+        await asyncio.sleep(_CLEANUP_INTERVAL_SECONDS)
 
 
 @asynccontextmanager
@@ -169,7 +201,17 @@ async def lifespan(app: FastAPI):
     await init_shipping(config=config)
     await init_contact_request(config=config)
 
+    cleanup_task = None
+    if config.env.mode.upper() != "TEST":
+        cleanup_task = asyncio.create_task(_periodic_cleanup_loop(config))
+
     try:
         yield
     finally:
+        if cleanup_task is not None:
+            cleanup_task.cancel()
+            try:
+                await cleanup_task
+            except asyncio.CancelledError:
+                pass
         await app.state.redis.aclose()

@@ -641,7 +641,9 @@ class NotificationService:
                 target=target_chat_id,
             )
         except TelegramSenderException as e:
-            err_msg = f"Ошибка отправки в Telegram: {e.message}"
+            from src.modules.senders.telegram_service import redact_telegram_secret
+            safe_detail = redact_telegram_secret(e.message, self.config.telegram.bot_token or "")
+            err_msg = f"Ошибка отправки в Telegram: {safe_detail}"
             logger.error(err_msg)
             return TestNotificationResponseDTO(
                 success=False,
@@ -649,8 +651,8 @@ class NotificationService:
                 target=target_chat_id,
             )
         except Exception as e:
-            err_msg = f"Непредвиденная ошибка при отправке в Telegram: {e}"
-            logger.error(err_msg, exc_info=True)
+            logger.error("Unexpected error while sending Telegram test notification: %s", type(e).__name__)
+            err_msg = "Непредвиденная ошибка при отправке в Telegram."
             return TestNotificationResponseDTO(
                 success=False,
                 message=err_msg,

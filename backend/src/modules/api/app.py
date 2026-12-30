@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -119,6 +120,8 @@ def _include_routers(app: FastAPI) -> FastAPI:
     return app
 
 def init_fastapi_app() -> FastAPI:
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     config = create_config()
 
     is_prod = config.env.mode.upper() in ("PROD", "PRODUCTION")
